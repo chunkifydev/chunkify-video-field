@@ -1,0 +1,62 @@
+{
+  "name": "@chunkify/video-field",
+  "version": "0.1.0",
+  "description": "A form field web component that uploads a video to Chunkify and embeds it",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/chunkify-video-field.cjs",
+  "module": "./dist/chunkify-video-field.mjs",
+  "browser": "./dist/chunkify-video-field.mjs",
+  "unpkg": "./dist/chunkify-video-field.js",
+  "jsdelivr": "./dist/chunkify-video-field.js",
+  "types": "./dist/types/chunkify-video-field.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/chunkify-video-field.d.ts",
+      "import": "./dist/chunkify-video-field.mjs",
+      "require": "./dist/chunkify-video-field.cjs"
+    },
+    "./react": {
+      "types": "./dist/types/react/index.d.ts",
+      "import": "./dist/react/index.js"
+    }
+  },
+  "files": [
+    "dist/"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs && tsc --declaration --emitDeclarationOnly --outDir dist/types",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test tests/*.test.mjs",
+    "example": "npm run build && node examples/server.mjs"
+  },
+  "keywords": [
+    "chunkify",
+    "video",
+    "upload",
+    "form",
+    "web-component",
+    "react"
+  ],
+  "peerDependencies": {
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true },
+    "react-dom": { "optional": true }
+  },
+  "devDependencies": {
+    "@chunkify/uploader": "2.1.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "esbuild": "^0.25.8",
+    "happy-dom": "^21.0.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.8.3"
+  }
+}

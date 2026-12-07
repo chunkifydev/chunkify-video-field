@@ -1,0 +1,209 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { Window } from 'happy-dom';
+
+const bundle = readFileSync(new URL('../dist/chunkify-video-field.js', import.meta.url), 'utf8');
+const LINK = 'https://chunkify.test/upload/ulk_1';
+const flush = async () => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
+
+function setup(t, { config = {}, attrs = {}, form = true } = {}) {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.parse('2026-12-07T10:00:00Z') });
+    const window = new Window({ url: 'https://site.test/post' });
+    window.setTimeout = (...args) => setTimeout(...args);
+    window.clearTimeout = id => clearTimeout(id);
+    window.Date = Date;
+    window.URL.createObjectURL = () => 'blob:preview';
+    window.URL.revokeObjectURL = () => {};
+    const requests = [], puts = [];
+    const server = { sessions: 0, session: { status: 201 }, statuses: [], holdPut: false, completion: { asset_id: 'ast_new' } };
+    class XHR {
+        upload = {};
+        open(method, url) { this.url = url; }
+        setRequestHeader() {}
+        getResponseHeader() { return null; }
+        send(body) {
+            puts.push(this);
+            this.respond = () => {
+                this.upload.onprogress?.({ lengthComputable: true, loaded: body.size, total: body.size });
+                this.status = 200;
+                this.onload();
+            };
+            if (!server.holdPut) queueMicrotask(this.respond);
+        }
+        abort() { this.onabort?.(); }
+    }
+    window.XMLHttpRequest = XHR;
+    const reply = (status, body) => ({ ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body });
+    window.fetch = async (url, init = {}) => {
+        const method = init.method ?? 'GET';
+        requests.push({ method, url: String(url), body: init.body ? JSON.parse(init.body) : undefined });
+        if (url === `${LINK}/config`) return reply(200, { data: config });
+        if (url === `${LINK}/sessions`) {
+            if (server.session.status !== 201) return reply(server.session.status, { error: { message: server.session.message } });
+            return reply(201, { data: { upload_mode: 'single', upload_url: 'https://storage.test/file', completion_url: `https://chunkify.test/uploads/completion/tok${++server.sessions}`, expires_at: '2099-01-01T00:00:00Z' } });
+        }
+        if (String(url).includes('/uploads/completion/')) {
+            return method === 'DELETE' ? reply(204) : reply(200, { data: { id: 'upl_1', status: 'completed', source_id: 'src_1', ...server.completion } });
+        }
+        if (String(url).endsWith('/status')) return reply(200, { status: server.statuses.shift() ?? 'processing' });
+        return reply(404, {});
+    };
+    window.eval(bundle);
+    const { document } = window;
+    const host = form ? document.createElement('form') : document.createElement('div');
+    document.body.append(host);
+    const field = document.createElement('chunkify-video-field');
+    field.setAttribute('name', 'video');
+    field.setAttribute('upload-link', LINK);
+    for (const [name, value] of Object.entries(attrs)) field.setAttribute(name, value);
+    const events = [];
+    for (const type of ['change', 'statechange', 'upload-error', 'ready']) field.addEventListener(type, event => events.push(type));
+    host.append(field);
+    const choose = (file = new window.File(['abcdefghij'], 'clip.mp4', { type: 'video/mp4' })) => {
+        const input = field.shadowRoot.querySelector('chunkify-uploader').shadowRoot.querySelector('input');
+        Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+        input.dispatchEvent(new window.Event('change'));
+    };
+    const tick = async ms => { t.mock.timers.tick(ms); await flush(); };
+    t.after(() => { field.remove(); window.happyDOM.abort(); });
+    return {
+        window, field, host, requests, puts, server, events, choose, tick,
+        input: () => field.querySelector('input[type="hidden"]'),
+        $: selector => field.shadowRoot.querySelector(selector),
+        submit: () => { const event = new window.Event('submit', { cancelable: true }); host.dispatchEvent(event); return !event.defaultPrevented; },
+        made: (method, part) => requests.filter(r => r.method === method && r.url.includes(part)),
+    };
+}
+
+test('renders a named hidden input in the page DOM and starts empty', async t => {
+    const h = setup(t, { attrs: { required: '' } });
+    await flush();
+    assert.equal(h.input().name, 'video');
+    assert.equal(h.input().value, '');
+    assert.equal(h.field.state, 'empty');
+    assert.equal(h.field.validationMessage, 'Add a video.');
+    assert.equal(h.input().parentNode, h.field);
+});
+
+test('upload sets the Asset ID at completion, then swaps to the embed once playable', async t => {
+    const h = setup(t);
+    await flush();
+    h.server.holdPut = true;
+    h.choose(); await flush();
+    assert.equal(h.field.state, 'uploading');
+    assert.equal(h.input().value, '');
+    assert.equal(h.submit(), false, 'submission is blocked while uploading');
+    assert.deepEqual(h.made('POST', '/sessions')[0].body, { filename: 'clip.mp4', content_type: 'video/mp4', file_size_bytes: 10 });
+
+    h.puts[0].respond(); await flush();
+    assert.equal(h.field.state, 'processing');
+    assert.equal(h.input().value, 'ast_new');
+    assert.equal(h.submit(), true, 'submission never waits for processing');
+    assert.equal(h.$('.embed').getAttribute('src'), null);
+
+    h.server.statuses.push('processing', 'playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'processing');
+    await h.tick(2000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.$('.embed').getAttribute('src'), 'https://chunkify.test/embed/ast_new');
+    assert.ok(h.events.includes('change') && h.events.includes('ready'));
+});
+
+test('removing an uploaded video clears the value and deletes the upload', async t => {
+    const h = setup(t);
+    await flush();
+    h.choose(); await flush();
+    assert.equal(h.input().value, 'ast_new');
+    h.$('.remove').click(); await flush();
+    assert.equal(h.field.state, 'empty');
+    assert.equal(h.input().value, '');
+    assert.equal(h.made('DELETE', '/uploads/completion/tok1').length, 1);
+    // The field accepts another video afterwards.
+    h.choose(); await flush();
+    assert.equal(h.field.state, 'processing');
+});
+
+test('a saved value starts from the embed and is not deleted when removed', async t => {
+    const h = setup(t, { attrs: { value: 'ast_saved', 'value-format': 'embed-url' } });
+    h.server.statuses.push('playable');
+    await h.tick(0);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.input().value, 'https://chunkify.test/embed/ast_saved');
+    assert.equal(h.field.asset, 'ast_saved');
+    h.$('.remove').click(); await flush();
+    assert.equal(h.input().value, '');
+    assert.equal(h.made('DELETE', '').length, 0);
+});
+
+test('a saved value that cannot play is kept and reported as unavailable', async t => {
+    const h = setup(t, { attrs: { value: 'ast_gone' } });
+    h.server.statuses.push('unavailable');
+    await h.tick(0);
+    assert.equal(h.field.state, 'unavailable');
+    assert.equal(h.input().value, 'ast_gone');
+});
+
+test('files outside the link limits are refused before any session is created', async t => {
+    const h = setup(t, { config: { accept: ['video/mp4'], max_file_size_bytes: 5 } });
+    await flush();
+    h.choose(new h.window.File(['abc'], 'song.mp3', { type: 'audio/mpeg' })); await flush();
+    assert.equal(h.field.state, 'error');
+    assert.equal(h.$('.message').textContent, 'Choose a video file.');
+    assert.equal(h.$('.root').hasAttribute('data-retryable'), false);
+    h.$('.remove').click(); await flush();
+    h.choose(); await flush();
+    assert.equal(h.$('.message').textContent, 'This video is larger than the 5 bytes limit.');
+    assert.equal(h.made('POST', '/sessions').length, 0);
+    assert.equal(h.submit(), false);
+});
+
+test('a refused session shows the link message; an overloaded one can be retried', async t => {
+    const h = setup(t);
+    await flush();
+    h.server.session = { status: 403, message: 'This upload link is disabled.' };
+    h.choose(); await flush();
+    assert.equal(h.$('.message').textContent, 'This upload link is disabled.');
+    assert.equal(h.$('.root').hasAttribute('data-retryable'), false);
+    h.$('.remove').click(); await flush();
+
+    h.server.session = { status: 503, message: 'Try again shortly.' };
+    h.choose(); await flush();
+    for (let i = 0; i < 3; i++) await h.tick(5000);
+    assert.equal(h.field.state, 'error');
+    assert.equal(h.$('.root').hasAttribute('data-retryable'), true);
+    h.server.session = { status: 201 };
+    h.$('.retry').click(); await flush();
+    assert.equal(h.field.state, 'processing');
+    assert.equal(h.input().value, 'ast_new');
+});
+
+test('an uploaded video that fails processing clears the value and blocks submission', async t => {
+    const h = setup(t);
+    await flush();
+    h.choose(); await flush();
+    h.server.statuses.push('unavailable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'error');
+    assert.equal(h.input().value, '');
+    assert.equal(h.submit(), false);
+});
+
+test('a link held for review does not wait for playback', async t => {
+    const h = setup(t, { config: { review: true } });
+    await flush();
+    h.choose(); await flush();
+    assert.equal(h.field.state, 'review');
+    assert.equal(h.input().value, 'ast_new');
+    await h.tick(60000);
+    assert.equal(h.made('GET', '/status').length, 0);
+    assert.equal(h.submit(), true);
+});
+
+test('a disabled field disables its input and ignores drops', async t => {
+    const h = setup(t, { attrs: { disabled: '' } });
+    await flush();
+    assert.equal(h.input().disabled, true);
+    assert.equal(h.$('.zone').disabled, true);
+});

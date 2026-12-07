@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Chunkify video field</title>
+    <script src="/dist/chunkify-video-field.js"></script>
+    <style>
+        body { font: 16px/1.5 system-ui, sans-serif; max-width: 560px; margin: 2rem auto; padding: 0 16px; color: #18181b; }
+        @media (prefers-color-scheme: dark) { body { background: #18181b; color: #f4f4f5; } }
+        form { display: grid; gap: 12px; margin-bottom: 3rem; }
+        label { font-weight: 600; }
+        input[type="text"] { font: inherit; padding: 8px 10px; border: 1px solid #a1a1aa; border-radius: 6px; }
+        button[type="submit"] { font: inherit; padding: 8px 16px; justify-self: start; }
+        h2 { font-size: 1.1rem; margin-top: 0; }
+    </style>
+</head>
+<body>
+    <h1>Video field</h1>
+
+    <form action="/submit" method="post" id="new">
+        <h2>New post</h2>
+        <label for="title">Title</label>
+        <input id="title" name="title" type="text" value="My post">
+        <label>Video</label>
+        <chunkify-video-field name="video" upload-link="/upload/ulk_demo" required></chunkify-video-field>
+        <button type="submit">Publish</button>
+    </form>
+
+    <form action="/submit" method="post" id="edit">
+        <h2>Edit form with a saved video, submitting the embed URL</h2>
+        <chunkify-video-field name="video" upload-link="/upload/ulk_demo" value="ast_existing" value-format="embed-url"></chunkify-video-field>
+        <button type="submit">Save</button>
+    </form>
+
+    <form action="/submit" method="post" id="review">
+        <h2>Held for review</h2>
+        <chunkify-video-field name="video" upload-link="/upload/ulk_review"></chunkify-video-field>
+        <button type="submit">Send</button>
+    </form>
+
+    <form action="/submit" method="post" id="small">
+        <h2>MP4 only, 1 MB limit</h2>
+        <chunkify-video-field name="video" upload-link="/upload/ulk_small"></chunkify-video-field>
+        <button type="submit">Send</button>
+    </form>
+
+    <form action="/submit" method="post" id="slow">
+        <h2>Slow storage</h2>
+        <chunkify-video-field name="video" upload-link="/upload/ulk_slow"></chunkify-video-field>
+        <button type="submit">Send</button>
+    </form>
+
+    <form action="/submit" method="post" id="failing">
+        <h2>Link over its upload limit</h2>
+        <chunkify-video-field name="video" upload-link="/upload/ulk_failing"></chunkify-video-field>
+        <button type="submit">Send</button>
+    </form>
+</body>
+</html>

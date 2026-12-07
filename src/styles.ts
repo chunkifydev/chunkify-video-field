@@ -1,0 +1,99 @@
+export const styles = `
+:host {
+    display: block;
+    font: inherit;
+    color: inherit;
+    --_accent: var(--chunkify-video-field-accent, var(--_project-accent, #2563eb));
+    --_radius: var(--chunkify-video-field-radius, 12px);
+    --_border: var(--chunkify-video-field-border-color, color-mix(in srgb, currentColor 25%, transparent));
+    --_muted: color-mix(in srgb, currentColor 65%, transparent);
+}
+:host([hidden]) { display: none; }
+chunkify-uploader { display: block; }
+.root { display: flex; flex-direction: column; gap: 8px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
+
+.zone {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; min-height: var(--chunkify-video-field-min-height, 160px); padding: 24px 16px; box-sizing: border-box;
+    border: 1.5px dashed var(--_border); border-radius: var(--_radius);
+    background: var(--chunkify-video-field-background, transparent);
+    transition: border-color .15s, background-color .15s;
+}
+.zone:hover:not(:disabled), chunkify-uploader[dragover] .zone {
+    border-color: var(--_accent);
+    background: color-mix(in srgb, var(--_accent) 8%, transparent);
+}
+.zone svg { width: 28px; height: 28px; color: var(--_accent); }
+.add { font-weight: 600; }
+.hint { font-size: .875em; color: var(--_muted); }
+
+.stage {
+    position: relative; overflow: hidden;
+    /* Portrait videos narrow the stage rather than letterboxing it. */
+    width: min(100%, calc(var(--chunkify-video-field-max-height, 480px) * var(--_ratio-number, 1.7778)));
+    aspect-ratio: var(--_ratio, 16 / 9);
+    border-radius: var(--_radius); background: #000; color: #fff;
+}
+.preview, .embed, .tile, .overlay { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.preview { object-fit: contain; }
+.tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    padding: 16px; box-sizing: border-box; text-align: center; background: #18181b;
+}
+.tile svg { width: 32px; height: 32px; opacity: .7; }
+.tile .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .size { font-size: .875em; opacity: .7; }
+.overlay {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    background: rgb(0 0 0 / .55); font-weight: 500;
+}
+.spinner {
+    width: 28px; height: 28px; border-radius: 50%;
+    border: 3px solid rgb(255 255 255 / .3); border-top-color: #fff;
+    animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+.remove {
+    position: absolute; top: 8px; right: 8px; width: 32px; height: 32px; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    border: 0; border-radius: 50%; background: rgb(0 0 0 / .7); color: #fff;
+}
+.remove:hover:not(:disabled) { background: rgb(0 0 0 / .9); }
+.remove:focus-visible { outline-color: #fff; }
+.remove svg { width: 16px; height: 16px; }
+
+.progress { height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 15%, transparent); }
+.bar { width: 0; height: 100%; background: var(--_accent); transition: width .2s; }
+.message { font-size: .875em; color: var(--_muted); }
+.root[data-state="error"] .message, .root[data-state="unavailable"] .message {
+    color: var(--chunkify-video-field-error-color, #dc2626);
+}
+.actions { display: flex; gap: 8px; }
+.actions button {
+    padding: 6px 12px; border: 1px solid var(--_border); border-radius: calc(var(--_radius) / 2); background: transparent;
+}
+
+/* One section per state. */
+.root[data-state="empty"] :is(.stage, .progress, .message, .actions),
+.root:not([data-state="empty"]) .zone,
+.root:not([data-state="uploading"]) .progress,
+.root:not([data-state="error"]) .actions,
+.root:is([data-state="processing"], [data-state="review"], [data-state="ready"]) .message,
+.root[data-state="ready"] :is(.preview, .tile, .overlay),
+.root:not([data-state="ready"]) .embed,
+.root:not(:is([data-state="processing"], [data-state="review"])) .overlay,
+.root[data-state="review"] .spinner,
+.root[data-preview="video"] .tile,
+.root:not([data-preview="video"]) .preview,
+.root:not([data-retryable]) .retry { display: none; }
+`;
+
+export const icons = {
+    upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
+    video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+};
