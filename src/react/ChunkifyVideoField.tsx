@@ -14,14 +14,14 @@ export interface ChunkifyVideoFieldProps {
     /** Submit the Asset ID (default) or the embed URL. */
     valueFormat?: VideoFieldValueFormat;
     labels?: Partial<VideoFieldLabels>;
+    /** Your own elements, each with the `slot` it replaces: `trigger`, `progress`, `message`, `remove`, `retry` or `processing`. */
+    children?: React.ReactNode;
 
     /** Called with the new value when a video is uploaded or removed. */
     onChange?: (value: string, field: VideoFieldElement) => void;
     onStateChange?: (state: VideoFieldState) => void;
     onUploadProgress?: (progress: number) => void;
     onUploadError?: (error: { error: string; status: number }) => void;
-    /** Called when the uploaded video can play in the embed player. */
-    onReady?: (assetId: string) => void;
 
     className?: string;
     style?: CSSProperties;
@@ -44,7 +44,6 @@ export const ChunkifyVideoField = forwardRef<VideoFieldElement, ChunkifyVideoFie
             ['statechange', event => handlers.current.onStateChange?.((event as CustomEvent).detail.state)],
             ['upload-progress', event => handlers.current.onUploadProgress?.((event as CustomEvent).detail.progress)],
             ['upload-error', event => handlers.current.onUploadError?.((event as CustomEvent).detail)],
-            ['ready', event => handlers.current.onReady?.((event as CustomEvent).detail.assetId)],
         ];
         for (const [type, listener] of listeners) field.addEventListener(type, listener);
         return () => { for (const [type, listener] of listeners) field.removeEventListener(type, listener); };
@@ -77,6 +76,23 @@ export const ChunkifyVideoField = forwardRef<VideoFieldElement, ChunkifyVideoFie
         suppressHydrationWarning: true,
     },
         // Rendered by React so the field adopts it rather than adding a node React does not know about.
-        React.createElement('input', { type: 'hidden', 'data-chunkify-video-field': '', suppressHydrationWarning: true }));
+        React.createElement('input', { type: 'hidden', 'data-chunkify-video-field': '', suppressHydrationWarning: true }),
+        props.children);
 });
 ChunkifyVideoField.displayName = 'ChunkifyVideoField';
+
+export interface ChunkifyVideoFieldHelperProps {
+    className?: string;
+    style?: React.CSSProperties;
+}
+
+const helper = (tag: string) => function Helper(props: ChunkifyVideoFieldHelperProps) {
+    return React.createElement(tag, { class: props.className, style: props.style, suppressHydrationWarning: true });
+};
+
+/** The bar of your own `slot="progress"` element: as wide as the upload is far. */
+export const ChunkifyVideoFieldProgressBar = helper('chunkify-video-field-progress-bar');
+/** The percentage of your own `slot="progress"` element, such as "42%". */
+export const ChunkifyVideoFieldProgressText = helper('chunkify-video-field-progress-text');
+/** The field's current text, upload progress or an error, for your own `slot="message"` element. */
+export const ChunkifyVideoFieldMessage = helper('chunkify-video-field-message');

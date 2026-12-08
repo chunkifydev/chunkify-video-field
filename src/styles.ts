@@ -3,7 +3,7 @@ export const styles = `
     display: block;
     font: inherit;
     color: inherit;
-    --_accent: var(--chunkify-video-field-accent, var(--_project-accent, #2563eb));
+    --_accent: var(--chunkify-video-field-accent, currentColor);
     --_radius: var(--chunkify-video-field-radius, 12px);
     --_border: var(--chunkify-video-field-border-color, color-mix(in srgb, currentColor 25%, transparent));
     --_muted: color-mix(in srgb, currentColor 65%, transparent);
@@ -27,6 +27,9 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
     background: color-mix(in srgb, var(--_accent) 8%, transparent);
 }
 .zone svg { width: 28px; height: 28px; color: var(--_accent); }
+/* The page's own elements keep their natural size and place; page CSS overrides these. */
+::slotted([slot="trigger"]), ::slotted([slot="retry"]) { align-self: flex-start; }
+::slotted([slot="remove"]) { position: absolute; top: 8px; right: 8px; }
 .add { font-weight: 600; }
 .hint { font-size: .875em; color: var(--_muted); }
 
@@ -44,6 +47,8 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
     padding: 16px; box-sizing: border-box; text-align: center; background: #18181b;
 }
 .tile svg { width: 32px; height: 32px; opacity: .7; }
+/* The file's icon and name give way to the processing overlay rather than showing through it. */
+.root:is([data-state="processing"], [data-state="review"]) .tile > * { visibility: hidden; }
 .tile .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile .size { font-size: .875em; opacity: .7; }
 .overlay {
@@ -65,6 +70,12 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .remove:hover:not(:disabled) { background: rgb(0 0 0 / .9); }
 .remove:focus-visible { outline-color: #fff; }
 .remove svg { width: 16px; height: 16px; }
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+    .remove { width: 44px; height: 44px; }
+    .remove svg { width: 20px; height: 20px; }
+    .retry { min-height: 44px; }
+}
 
 .progress { height: 4px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 15%, transparent); }
 .bar { width: 0; height: 100%; background: var(--_accent); transition: width .2s; }
@@ -73,16 +84,19 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
     color: var(--chunkify-video-field-error-color, #dc2626);
 }
 .actions { display: flex; gap: 8px; }
+.live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .actions button {
     padding: 6px 12px; border: 1px solid var(--_border); border-radius: calc(var(--_radius) / 2); background: transparent;
 }
 
 /* One section per state. */
-.root[data-state="empty"] :is(.stage, .progress, .message, .actions),
-.root:not([data-state="empty"]) .zone,
-.root:not([data-state="uploading"]) .progress,
+.root[data-state="empty"] :is(.stage, .progress, .message, .message-slot, .actions),
+.root:not([data-state="empty"]) :is(.zone, .trigger),
+.root[data-own-trigger] .zone,
+.root:not([data-state="uploading"]) :is(.progress, .progress-slot),
+.root[data-own-progress][data-state="uploading"] :is(.message, .message-slot),
 .root:not([data-state="error"]) .actions,
-.root:is([data-state="processing"], [data-state="review"], [data-state="ready"]) .message,
+.root:is([data-state="processing"], [data-state="review"], [data-state="ready"]) :is(.message, .message-slot),
 .root[data-state="ready"] :is(.preview, .tile, .overlay),
 .root:not([data-state="ready"]) .embed,
 .root:not(:is([data-state="processing"], [data-state="review"])) .overlay,

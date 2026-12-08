@@ -58,7 +58,7 @@ function setup(t, { config = {}, attrs = {}, form = true } = {}) {
     field.setAttribute('upload-link', LINK);
     for (const [name, value] of Object.entries(attrs)) field.setAttribute(name, value);
     const events = [];
-    for (const type of ['change', 'statechange', 'upload-error', 'ready']) field.addEventListener(type, event => events.push(type));
+    for (const type of ['change', 'statechange', 'upload-error']) field.addEventListener(type, event => events.push(type));
     host.append(field);
     const choose = (file = new window.File(['abcdefghij'], 'clip.mp4', { type: 'video/mp4' })) => {
         const input = field.shadowRoot.querySelector('chunkify-uploader').shadowRoot.querySelector('input');
@@ -108,7 +108,7 @@ test('upload sets the Asset ID at completion, then swaps to the embed once playa
     await h.tick(2000);
     assert.equal(h.field.state, 'ready');
     assert.equal(h.$('.embed').getAttribute('src'), 'https://chunkify.test/embed/ast_new');
-    assert.ok(h.events.includes('change') && h.events.includes('ready'));
+    assert.ok(h.events.includes('change') && h.events.includes('statechange'));
 });
 
 test('removing an uploaded video clears the value and deletes the upload', async t => {
@@ -206,4 +206,97 @@ test('a disabled field disables its input and ignores drops', async t => {
     await flush();
     assert.equal(h.input().disabled, true);
     assert.equal(h.$('.zone').disabled, true);
+});
+
+const click = (h, el) => {
+    const event = new h.window.MouseEvent('click', { bubbles: true, composed: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+};
+const own = (h, tag, slot) => {
+    const el = h.window.document.createElement(tag);
+    el.slot = slot;
+    h.field.append(el);
+    return el;
+};
+
+test('an element in the trigger slot opens the file picker in place of the drop area', async t => {
+    const h = setup(t);
+    await flush();
+    assert.equal(h.$('.root').hasAttribute('data-own-trigger'), false);
+    const zone = own(h, 'div', 'trigger');
+    const link = h.window.document.createElement('a');
+    link.setAttribute('href', '#help');
+    zone.append(link);
+    await flush();
+    assert.equal(h.$('.root').hasAttribute('data-own-trigger'), true);
+
+    let opened = 0;
+    h.$('chunkify-uploader').addEventListener('file-select-clicked', () => opened++);
+    assert.equal(click(h, zone).defaultPrevented, true, 'the element does not submit its form');
+    assert.equal(opened, 1);
+    // A link inside the page's element keeps working.
+    assert.equal(click(h, link).defaultPrevented, false);
+    assert.equal(opened, 1);
+    // Elements outside the action slots do nothing.
+    click(h, own(h, 'span', ''));
+    click(h, own(h, 'span', 'processing'));
+    click(h, own(h, 'p', 'message'));
+    assert.equal(opened, 1);
+
+    h.field.setAttribute('disabled', '');
+    click(h, zone);
+    assert.equal(opened, 1);
+});
+
+test('elements in named slots replace the progress bar, the message and the remove button', async t => {
+    const h = setup(t);
+    await flush();
+    const progress = own(h, 'div', 'progress');
+    const bar = h.window.document.createElement('chunkify-video-field-progress-bar');
+    const text = h.window.document.createElement('chunkify-video-field-progress-text');
+    progress.append(bar, text);
+    const message = h.window.document.createElement('chunkify-video-field-message');
+    own(h, 'p', 'message').append(message);
+    const remove = own(h, 'button', 'remove');
+
+    h.field.setAttribute('preview', 'uploading');
+    assert.equal(h.field.state, 'uploading');
+    assert.equal(text.textContent, '40%');
+    assert.equal(bar.style.width, '40%');
+    assert.equal(bar.getAttribute('role'), 'progressbar');
+    assert.equal(bar.getAttribute('aria-valuenow'), '40');
+    assert.equal(message.textContent, 'Uploading… 40%');
+    // A helper added later starts from the field's current values.
+    const late = h.window.document.createElement('chunkify-video-field-progress-text');
+    progress.append(late);
+    assert.equal(late.textContent, '40%');
+
+    h.field.setAttribute('preview', 'error');
+    assert.equal(message.textContent, 'The video did not upload. Retry or remove it.');
+    assert.equal(h.$('.live').textContent, 'The video did not upload. Retry or remove it.');
+
+    // Clicking a slotted step element never opens the file picker.
+    let opened = 0;
+    h.$('chunkify-uploader').addEventListener('file-select-clicked', () => opened++);
+    click(h, progress);
+    click(h, remove);
+    assert.equal(h.field.state, 'empty');
+    assert.equal(h.$('.live').textContent, 'Video removed.');
+    assert.equal(opened, 0);
+
+    h.field.removeAttribute('preview');
+    assert.equal(h.field.state, 'empty');
+});
+
+test('texts come from label attributes, and the labels property wins over them', async t => {
+    const h = setup(t, { attrs: { 'label-add': 'Upload your clip', 'label-value-missing': 'Please add a clip.', required: '' } });
+    await flush();
+    assert.equal(h.$('.add').textContent, 'Upload your clip');
+    assert.equal(h.field.validationMessage, 'Please add a clip.');
+    h.field.setAttribute('label-hint', 'or drop it here');
+    assert.equal(h.$('.hint').textContent, 'or drop it here');
+    h.field.labels = { add: 'Choisir' };
+    assert.equal(h.$('.add').textContent, 'Choisir');
+    assert.equal(h.$('.hint').textContent, 'or drop it here');
 });
