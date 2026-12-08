@@ -330,7 +330,7 @@ test('an element in the media slot replaces the frame, with the file name, poste
     const message = h.window.document.createElement('chunkify-video-field-message');
     const size = h.window.document.createElement('chunkify-video-field-file-size');
     const duration = h.window.document.createElement('chunkify-video-field-duration');
-    const fallback = h.window.document.createElement('span');
+    const fallback = h.window.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     poster.append(fallback);
     card.append(poster, name, size, duration, message);
     await flush();
@@ -356,10 +356,10 @@ test('an element in the media slot replaces the frame, with the file name, poste
     poster.src = 'blob:poster';
     assert.equal(poster.querySelector('img').getAttribute('src'), 'blob:poster');
     assert.ok(poster.hasAttribute('available'));
-    assert.equal(fallback.hidden, true, 'what the page put inside steps aside for the image');
+    assert.equal(fallback.style.display, 'none', 'what the page put inside steps aside for the image');
     poster.src = '';
     assert.equal(poster.querySelector('img'), null);
-    assert.equal(fallback.hidden, false, 'and shows when the browser gives no image');
+    assert.equal(fallback.style.display, '', 'and shows when the browser gives no image');
 
     h.puts[0].respond(); await flush();
     assert.equal(h.field.state, 'processing');

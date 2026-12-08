@@ -947,7 +947,8 @@ export class ChunkifyVideoFieldPoster extends ElementBase {
     private show() {
         let image = this.querySelector<HTMLImageElement>(':scope > img[data-chunkify-video-field]');
         this.toggleAttribute('available', Boolean(this._src));
-        for (const child of this.children) if (child !== image) (child as HTMLElement).hidden = Boolean(this._src);
+        // Hidden through its style, since the hidden attribute does nothing on an SVG icon.
+        for (const child of this.children) if (child !== image) (child as HTMLElement | SVGElement).style.display = this._src ? 'none' : '';
         if (!this._src) { image?.remove(); return; }
         if (!image) {
             image = document.createElement('img');
