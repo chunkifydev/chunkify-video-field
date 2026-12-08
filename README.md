@@ -1,6 +1,6 @@
 # Chunkify video field
 
-`<chunkify-video-field>` is a form field for videos. It uploads the selected video to Chunkify, shows it in the embed player, and submits its Asset ID with the rest of the form. It needs an upload link from the Chunkify dashboard and no server code.
+`<chunkify-video-field>` is the `<input type="video">` that HTML never had: a video upload field for HTML and React forms. It uploads the selected video to Chunkify, shows it in the embed player, and submits its Asset ID with the rest of the form. It needs an upload link from the Chunkify dashboard and no server code.
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/@chunkify/video-field@0.1.0"></script>
