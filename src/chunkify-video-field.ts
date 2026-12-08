@@ -157,6 +157,7 @@ export class ChunkifyVideoField extends ElementBase {
     /** The session of the video uploaded in this field, kept so removing it can delete the upload. */
     private session?: UploadSession;
     private previewUrl?: string;
+    private frameTimer?: ReturnType<typeof setTimeout>;
     private fileInfo?: VideoFieldFile;
     private metadata?: Promise<{ duration: number } | undefined>;
     private poll?: ReturnType<typeof setTimeout>;
@@ -330,7 +331,7 @@ export class ChunkifyVideoField extends ElementBase {
                     <div class="frame">
                         <div class="stage">
                             <video class="preview" muted playsinline preload="metadata" tabindex="-1"></video>
-                            <div class="tile">${icons.video}<span class="name"></span><span class="size"></span></div>
+                            <div class="tile">${icons.video}<span class="details"><span class="name"></span><span class="size"></span></span></div>
                             <iframe class="embed" title="" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
                             <div class="overlay"><slot name="processing"><span class="spinner"></span><span class="status"></span></slot></div>
                         </div>
@@ -424,11 +425,20 @@ export class ChunkifyVideoField extends ElementBase {
                 this.root.style.setProperty('--_ratio', `${preview.videoWidth} / ${preview.videoHeight}`);
                 this.root.style.setProperty('--_ratio-number', String(preview.videoWidth / preview.videoHeight));
                 this.root.dataset.preview = 'video';
+                this.sync();
             }
         });
-        preview.addEventListener('error', () => { delete this.root.dataset.preview; });
+        preview.addEventListener('error', () => this.noFrame(this.fileInfo));
         // The first frame is on screen once either event fires, depending on the browser.
         for (const type of ['loadeddata', 'seeked']) preview.addEventListener(type, () => this.capturePoster(preview));
+    }
+
+    /** Shows the chosen file as a row when the browser gives no frame of it. */
+    private noFrame(file?: VideoFieldFile) {
+        clearTimeout(this.frameTimer);
+        if (!file || file !== this.fileInfo || this.root.dataset.preview === 'video') return;
+        this.root.dataset.preview = 'none';
+        this.sync();
     }
 
     /** Keeps a still image of the video's first frame for the page's own elements. */
@@ -521,6 +531,8 @@ export class ChunkifyVideoField extends ElementBase {
         for (const button of this.shadowRoot!.querySelectorAll('button')) button.disabled = disabled;
         this.root.dataset.state = this._state;
         this.root.toggleAttribute('data-player-off', this.player === 'off');
+        // Without a frame the file is a row, at every step but the player's.
+        this.root.toggleAttribute('data-row', this.root.dataset.preview === 'none' && !(this._state === 'ready' && this.player === 'on'));
         // The page's own media element shows at every step but the player's.
         const ownMedia = (this.$<HTMLSlotElement>('.media').assignedElements?.().length ?? 0) > 0;
         this.root.toggleAttribute('data-own-media', ownMedia && !(this._state === 'ready' && this.player === 'on'));
@@ -614,6 +626,7 @@ export class ChunkifyVideoField extends ElementBase {
 
     private resetMedia() {
         clearTimeout(this.poll);
+        clearTimeout(this.frameTimer);
         this.pollAttempt = 0;
         this.session = undefined;
         this.metadata = undefined;
@@ -674,6 +687,10 @@ export class ChunkifyVideoField extends ElementBase {
             preview.addEventListener('error', failed);
         });
         preview.src = `${this.previewUrl}#t=0.001`;
+        // Some browsers never give a frame: Safari on iOS, or any browser for a format it cannot decode.
+        // The file then shows as a compact row instead of an empty frame.
+        clearTimeout(this.frameTimer);
+        this.frameTimer = setTimeout(() => this.noFrame(info), 700);
 
         this.setState('uploading');
         this.writeValue(true);
@@ -909,7 +926,10 @@ export class ChunkifyVideoFieldMessage extends ElementBase {
     }
 }
 
-/** The first frame of the video chosen in the field, as an image. It has the `available` attribute while there is one. */
+/**
+ * The first frame of the video chosen in the field, as an image. It has the `available` attribute while
+ * there is one. What the page puts inside it shows when there is none, which is the case in some browsers.
+ */
 export class ChunkifyVideoFieldPoster extends ElementBase {
     private _src = '';
 
@@ -927,6 +947,7 @@ export class ChunkifyVideoFieldPoster extends ElementBase {
     private show() {
         let image = this.querySelector<HTMLImageElement>(':scope > img[data-chunkify-video-field]');
         this.toggleAttribute('available', Boolean(this._src));
+        for (const child of this.children) if (child !== image) (child as HTMLElement).hidden = Boolean(this._src);
         if (!this._src) { image?.remove(); return; }
         if (!image) {
             image = document.createElement('img');

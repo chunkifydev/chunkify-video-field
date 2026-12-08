@@ -330,6 +330,8 @@ test('an element in the media slot replaces the frame, with the file name, poste
     const message = h.window.document.createElement('chunkify-video-field-message');
     const size = h.window.document.createElement('chunkify-video-field-file-size');
     const duration = h.window.document.createElement('chunkify-video-field-duration');
+    const fallback = h.window.document.createElement('span');
+    poster.append(fallback);
     card.append(poster, name, size, duration, message);
     await flush();
     assert.equal(h.field.file, null);
@@ -354,8 +356,10 @@ test('an element in the media slot replaces the frame, with the file name, poste
     poster.src = 'blob:poster';
     assert.equal(poster.querySelector('img').getAttribute('src'), 'blob:poster');
     assert.ok(poster.hasAttribute('available'));
+    assert.equal(fallback.hidden, true, 'what the page put inside steps aside for the image');
     poster.src = '';
     assert.equal(poster.querySelector('img'), null);
+    assert.equal(fallback.hidden, false, 'and shows when the browser gives no image');
 
     h.puts[0].respond(); await flush();
     assert.equal(h.field.state, 'processing');
@@ -396,4 +400,31 @@ test('an element in the media slot replaces the frame, with the file name, poste
     h.field.removeAttribute('preview');
     assert.equal(poster.querySelector('img'), null);
     assert.equal(h.$('.preview').getAttribute('poster'), null);
+});
+
+test('a file the browser gives no frame of shows as a row, until the player takes its place', async t => {
+    const h = setup(t);
+    await flush();
+    h.server.holdPut = true;
+    h.choose(); await flush();
+    assert.equal(h.$('.root').hasAttribute('data-row'), false, 'the frame waits a moment for the browser');
+    await h.tick(700);
+    assert.ok(h.$('.root').hasAttribute('data-row'));
+    assert.equal(h.$('.name').textContent, 'clip.mp4');
+    assert.equal(h.$('.size').textContent, '10 bytes');
+
+    h.puts[0].respond(); await flush();
+    assert.equal(h.field.state, 'processing');
+    assert.ok(h.$('.root').hasAttribute('data-row'));
+    assert.equal(h.$('.message').textContent, 'Processing…');
+
+    h.server.statuses.push('playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.$('.root').hasAttribute('data-row'), false, 'the player has its own frame');
+    h.field.setAttribute('player', 'off');
+    assert.ok(h.$('.root').hasAttribute('data-row'), 'without the player the row stays');
+
+    click(h, h.$('.remove'));
+    assert.equal(h.$('.root').hasAttribute('data-row'), false);
 });

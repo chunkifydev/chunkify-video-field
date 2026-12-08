@@ -90,10 +90,12 @@ ChunkifyVideoField.displayName = 'ChunkifyVideoField';
 export interface ChunkifyVideoFieldHelperProps {
     className?: string;
     style?: React.CSSProperties;
+    /** For the poster: what shows when the browser gives no image of the video. */
+    children?: React.ReactNode;
 }
 
 const helper = (tag: string) => function Helper(props: ChunkifyVideoFieldHelperProps) {
-    return React.createElement(tag, { class: props.className, style: props.style, suppressHydrationWarning: true });
+    return React.createElement(tag, { class: props.className, style: props.style, suppressHydrationWarning: true }, props.children);
 };
 
 /** The bar of your own `slot="progress"` element: as wide as the upload is far. */

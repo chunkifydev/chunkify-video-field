@@ -154,7 +154,7 @@ Seven elements carry the field's live values into your own markup. They have no 
 - `<chunkify-video-field-progress-bar>` is as wide as the upload is far, and announces itself as a progress bar.
 - `<chunkify-video-field-progress-text>` contains the percentage, such as `42%`.
 - `<chunkify-video-field-message>` contains the field's current text: the upload's progress, `Processing…`, or an error.
-- `<chunkify-video-field-poster>` contains an image of the video's first frame. It has the `available` attribute while there is one.
+- `<chunkify-video-field-poster>` contains an image of the video's first frame. It has the `available` attribute while there is one. What you put inside it shows when there is none.
 - `<chunkify-video-field-file-name>` contains the name of the chosen file.
 - `<chunkify-video-field-file-size>` contains its size, such as `24.5 MB`.
 - `<chunkify-video-field-duration>` contains the video's length, such as `0:32`. It is empty when the browser cannot read the file.
@@ -190,7 +190,9 @@ To draw that frame yourself, put your own element in the `media` slot. It replac
 ```html
 <chunkify-video-field name="video" upload-link="https://chunkify.dev/upload/ulk_..." player="off">
   <div slot="media" class="flex items-center gap-4 rounded-xl border border-zinc-200 p-3">
-    <chunkify-video-field-poster class="size-16 shrink-0 overflow-hidden rounded-lg bg-zinc-100 [&_img]:size-full [&_img]:object-cover"></chunkify-video-field-poster>
+    <chunkify-video-field-poster class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-zinc-100 text-xs text-zinc-500 [&_img]:size-full [&_img]:object-cover">
+      <span>Video</span>
+    </chunkify-video-field-poster>
     <div class="min-w-0">
       <chunkify-video-field-file-name class="block truncate text-sm font-medium"></chunkify-video-field-file-name>
       <chunkify-video-field-message class="text-sm text-zinc-500 [[state=error]_&]:text-red-600"></chunkify-video-field-message>
@@ -201,7 +203,7 @@ To draw that frame yourself, put your own element in the `media` slot. It replac
 </chunkify-video-field>
 ```
 
-The poster and the file's duration come from the visitor's browser, which cannot read every format. Give the poster element a background for the files it cannot show. A saved `value` has no file, so its poster and file name are empty. On a page that edits an earlier submission, show the saved video with an [embed](https://chunkify.dev/docs/integration/embed) and leave the field empty: a new upload gives your form the Asset ID that replaces the old one.
+The poster and the file's duration come from the visitor's browser. Safari on iPhone and iPad gives neither, and no browser reads every format, so put a fallback inside the poster element, such as an icon. The built-in frame does the same by itself: without a first frame it shows the file as a row, with its name and size. A saved `value` has no file, so its poster and file name are empty. On a page that edits an earlier submission, show the saved video with an [embed](https://chunkify.dev/docs/integration/embed) and leave the field empty: a new upload gives your form the Asset ID that replaces the old one.
 
 From JavaScript, `field.file` returns the same details: `{ name, size, type, duration, posterUrl }`, or `null`. Listen to `filechange` to follow them. In React, use the `player` and `onFileChange` props.
 

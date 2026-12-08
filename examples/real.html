@@ -71,7 +71,9 @@
         <h2 class="font-semibold">No player, your own card</h2>
         <chunkify-video-field name="attachment" player="off">
             <div slot="media" class="flex items-center gap-4 rounded-xl border border-zinc-200 p-3 pr-24">
-                <chunkify-video-field-poster class="size-16 shrink-0 overflow-hidden rounded-lg bg-zinc-100 [&_img]:size-full [&_img]:object-cover"></chunkify-video-field-poster>
+                <chunkify-video-field-poster class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-lg bg-zinc-100 text-xs text-zinc-500 [&_img]:size-full [&_img]:object-cover">
+                    <span>Video</span>
+                </chunkify-video-field-poster>
                 <div class="min-w-0">
                     <chunkify-video-field-file-name class="block truncate text-sm font-medium"></chunkify-video-field-file-name>
                     <chunkify-video-field-message class="text-sm text-zinc-500 [[state=error]_&]:text-red-600"></chunkify-video-field-message>

@@ -54,8 +54,23 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 }
 .tile svg { width: 32px; height: 32px; opacity: .7; }
 /* The file's icon and name give way to the processing overlay rather than showing through it. */
-.root:is([data-state="processing"], [data-state="review"]) .tile > * { visibility: hidden; }
+.root:is([data-state="processing"], [data-state="review"]):not([data-row]) .tile > * { visibility: hidden; }
+.details { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .tile .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The browser gave no frame of the file: a compact row with its name and size stands in for the frame. */
+.root[data-row] .frame { width: 100%; }
+.root[data-row] .stage {
+    aspect-ratio: auto; color: inherit; border: 1px solid var(--_border);
+    background: var(--chunkify-video-field-background, transparent);
+}
+.root[data-row] .tile {
+    position: static; flex-direction: row; justify-content: flex-start; gap: 12px;
+    height: auto; padding: 12px 48px 12px 14px; background: transparent; text-align: left;
+}
+.root[data-row] .tile svg { width: 24px; height: 24px; flex: none; color: var(--_accent); }
+.root[data-row] .details { align-items: flex-start; gap: 0; }
+.root[data-row] .tile .size { color: var(--_muted); opacity: 1; }
+.root[data-row] .remove { top: 50%; transform: translateY(-50%); }
 .tile .size { font-size: .875em; opacity: .7; }
 .overlay {
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
@@ -76,16 +91,16 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .remove:hover:not(:disabled) { background: rgb(0 0 0 / .9); }
 .remove:focus-visible { outline-color: #fff; }
 .remove svg { width: 16px; height: 16px; }
-/* Over the page's own media element the button is a small, quiet mark in the page's text color. */
-.root[data-own-media] .remove { width: 24px; height: 24px; background: transparent; color: var(--_muted); }
-.root[data-own-media] .remove:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
-.root[data-own-media] .remove:focus-visible { outline-color: var(--_accent); }
-.root[data-own-media] .remove svg { width: 12px; height: 12px; }
+/* Over the page's own media element or the file's row, the button is a small, quiet mark in the page's text color. */
+.root:is([data-own-media], [data-row]) .remove { width: 24px; height: 24px; background: transparent; color: var(--_muted); }
+.root:is([data-own-media], [data-row]) .remove:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
+.root:is([data-own-media], [data-row]) .remove:focus-visible { outline-color: var(--_accent); }
+.root:is([data-own-media], [data-row]) .remove svg { width: 12px; height: 12px; }
 /* A finger needs a larger target than a mouse pointer. */
 @media (pointer: coarse) {
-    .remove, .root[data-own-media] .remove { width: 44px; height: 44px; }
+    .remove, .root:is([data-own-media], [data-row]) .remove { width: 44px; height: 44px; }
     .remove svg { width: 20px; height: 20px; }
-    .root[data-own-media] .remove svg { width: 16px; height: 16px; }
+    .root:is([data-own-media], [data-row]) .remove svg { width: 16px; height: 16px; }
     .retry { min-height: 44px; }
 }
 
@@ -112,7 +127,9 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .root:not([data-state="uploading"]) :is(.progress, .progress-slot),
 .root[data-own-progress][data-state="uploading"] :is(.message, .message-slot),
 .root:not([data-state="error"]) .actions,
-.root:is([data-state="processing"], [data-state="review"], [data-state="ready"]) :is(.message, .message-slot),
+.root:is([data-state="processing"], [data-state="review"]):not([data-row]) :is(.message, .message-slot),
+.root[data-state="ready"] :is(.message, .message-slot),
+.root[data-row] .overlay,
 .root[data-state="ready"]:not([data-player-off]) :is(.preview, .tile),
 .root[data-state="ready"] .overlay,
 .root:not([data-state="ready"]) .embed,
@@ -121,7 +138,7 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .root[data-state="review"] .spinner,
 .root[data-preview="video"] .tile,
 .root:not([data-preview="video"]) .preview,
-.root:not([data-retryable]) .retry { display: none; }
+.root:not([data-retryable]) .actions { display: none; }
 `;
 
 export const icons = {
