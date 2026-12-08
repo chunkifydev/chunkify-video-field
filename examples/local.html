@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Video field against a local Chunkify</title>
+    <script src="/dist/chunkify-video-field.js"></script>
+    <style>
+        body { font: 16px/1.5 system-ui, sans-serif; max-width: 560px; margin: 2rem auto; padding: 0 16px; }
+        form { display: grid; gap: 12px; }
+        input[type="text"] { font: inherit; padding: 8px 10px; }
+        button[type="submit"] { font: inherit; padding: 8px 16px; justify-self: start; }
+    </style>
+</head>
+<body>
+    <h1>Video field, local Chunkify</h1>
+    <p>Set <code>?link=</code> to an upload link URL of the local app, such as <code>http://localhost:1323/upload/ulk_…</code>. The link must allow <code>localhost</code>.</p>
+    <form action="/submit" method="post">
+        <input name="title" type="text" value="My post">
+        <chunkify-video-field name="video" required></chunkify-video-field>
+        <button type="submit">Publish</button>
+    </form>
+    <script>
+        document.querySelector('chunkify-video-field').setAttribute('upload-link', new URLSearchParams(location.search).get('link') ?? '');
+    </script>
+</body>
+</html>

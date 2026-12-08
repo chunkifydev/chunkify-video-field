@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Video field: real forms</title>
+    <!-- Three real forms against a real upload link: the built-in field, one made of the page's own
+         elements, and one that only replaces the progress bar. Pass the link as ?link=. -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
+    <script src="/dist/chunkify-video-field.js"></script>
+</head>
+<body class="mx-auto max-w-2xl space-y-10 p-6 font-sans text-zinc-900">
+    <header class="space-y-2">
+        <h1 class="text-2xl font-semibold">Video field: real forms</h1>
+        <p class="text-sm text-zinc-600">Set <code>?link=</code> to an upload link URL that allows this page's origin.</p>
+    </header>
+
+    <form id="built-in" class="space-y-3 rounded-xl border border-zinc-200 p-5">
+        <h2 class="font-semibold">Built-in field</h2>
+        <input name="title" value="My post" aria-label="Title" class="w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm">
+        <chunkify-video-field name="video" required></chunkify-video-field>
+        <button class="rounded-lg bg-black px-4 py-2 text-sm font-medium text-white">Publish</button>
+        <pre data-result class="overflow-auto rounded-lg bg-zinc-100 p-3 text-xs empty:hidden"></pre>
+    </form>
+
+    <form id="own" class="space-y-3 rounded-xl border border-zinc-200 p-5">
+        <h2 class="font-semibold">Your own elements</h2>
+        <chunkify-video-field
+            name="clip"
+            required
+            label-value-missing="Please add a clip."
+            label-remove="Remove clip"
+        >
+            <div slot="trigger" tabindex="0" role="button" class="flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-zinc-300 px-6 py-10 text-sm font-medium hover:border-zinc-400 [[dragover]_&]:border-black [[dragover]_&]:bg-zinc-50">
+                Drop a video here, or click to choose
+                <a href="#formats" class="text-xs font-normal text-zinc-600 underline">Which formats work?</a>
+            </div>
+
+            <div slot="progress" class="flex items-center gap-3">
+                <div class="h-2 flex-1 overflow-hidden rounded-full bg-zinc-200">
+                    <chunkify-video-field-progress-bar class="h-full rounded-full bg-black transition-all"></chunkify-video-field-progress-bar>
+                </div>
+                <chunkify-video-field-progress-text class="text-sm tabular-nums"></chunkify-video-field-progress-text>
+            </div>
+
+            <p slot="message" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+                <chunkify-video-field-message></chunkify-video-field-message>
+            </p>
+
+            <button slot="remove" type="button" class="rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-black shadow">Remove</button>
+            <button slot="retry" type="button" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-medium">Try again</button>
+            <span slot="processing" class="text-sm font-medium text-white">Preparing your video…</span>
+        </chunkify-video-field>
+        <button class="rounded-lg bg-black px-4 py-2 text-sm font-medium text-white">Send</button>
+        <pre data-result class="overflow-auto rounded-lg bg-zinc-100 p-3 text-xs empty:hidden"></pre>
+    </form>
+
+    <form id="mixed" class="space-y-3 rounded-xl border border-zinc-200 p-5">
+        <h2 class="font-semibold">Built-in drop area, your own progress</h2>
+        <chunkify-video-field id="mixed-field" name="mixed">
+            <div slot="progress" class="h-1.5 overflow-hidden rounded-full bg-zinc-200">
+                <chunkify-video-field-progress-bar class="h-full bg-black"></chunkify-video-field-progress-bar>
+            </div>
+        </chunkify-video-field>
+        <pre data-result class="overflow-auto rounded-lg bg-zinc-100 p-3 text-xs empty:hidden"></pre>
+        <!-- A button outside the field, calling its method. -->
+        <button id="outside-remove" type="button" onclick="document.getElementById('mixed-field').removeVideo()" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm">Start over</button>
+    </form>
+
+    <section class="space-y-2">
+        <h2 id="formats" class="font-semibold">Events</h2>
+        <ol id="log" class="max-h-64 list-decimal space-y-1 overflow-auto rounded-lg bg-zinc-100 p-3 pl-8 font-mono text-xs"></ol>
+    </section>
+
+    <script>
+        const link = new URLSearchParams(location.search).get('link') ?? '';
+        const log = document.getElementById('log');
+        window.fieldEvents = [];
+        for (const field of document.querySelectorAll('chunkify-video-field')) {
+            field.setAttribute('upload-link', link);
+            for (const type of ['change', 'statechange', 'upload-error']) {
+                field.addEventListener(type, event => {
+                    const entry = { field: field.name, type, detail: event.detail?.state ?? event.detail?.error ?? field.value };
+                    window.fieldEvents.push(entry);
+                    const line = document.createElement('li');
+                    line.textContent = `${entry.field} ${entry.type} ${entry.detail ?? ''}`;
+                    log.append(line);
+                });
+            }
+        }
+        for (const form of document.forms) {
+            form.addEventListener('submit', event => {
+                event.preventDefault();
+                form.querySelector('[data-result]').textContent = JSON.stringify(Object.fromEntries(new FormData(form)), null, 2);
+            });
+        }
+    </script>
+</body>
+</html>
