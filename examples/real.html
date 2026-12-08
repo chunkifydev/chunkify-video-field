@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Video field: real forms</title>
-    <!-- Three real forms against a real upload link: the built-in field, one made of the page's own
-         elements, and one that only replaces the progress bar. Pass the link as ?link=. -->
+    <!-- Real forms against a real upload link: the built-in field, one made of the page's own
+         elements, one that only replaces the progress bar, and one without the player. Pass the link as ?link=. -->
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
     <script src="/dist/chunkify-video-field.js"></script>
 </head>
@@ -65,6 +65,23 @@
         <pre data-result class="overflow-auto rounded-lg bg-zinc-100 p-3 text-xs empty:hidden"></pre>
         <!-- A button outside the field, calling its method. -->
         <button id="outside-remove" type="button" onclick="document.getElementById('mixed-field').removeVideo()" class="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm">Start over</button>
+    </form>
+
+    <form id="card" class="space-y-3 rounded-xl border border-zinc-200 p-5">
+        <h2 class="font-semibold">No player, your own card</h2>
+        <chunkify-video-field name="attachment" player="off">
+            <div slot="media" class="flex items-center gap-4 rounded-xl border border-zinc-200 p-3 pr-24">
+                <chunkify-video-field-poster class="size-16 shrink-0 overflow-hidden rounded-lg bg-zinc-100 [&_img]:size-full [&_img]:object-cover"></chunkify-video-field-poster>
+                <div class="min-w-0">
+                    <chunkify-video-field-file-name class="block truncate text-sm font-medium"></chunkify-video-field-file-name>
+                    <chunkify-video-field-message class="text-sm text-zinc-500 [[state=error]_&]:text-red-600"></chunkify-video-field-message>
+                    <span class="hidden text-sm text-green-700 [[state=ready]_&]:inline">Ready to send</span>
+                </div>
+            </div>
+            <button slot="remove" type="button" class="right-3 top-1/2 -translate-y-1/2 text-sm underline">Remove</button>
+        </chunkify-video-field>
+        <button class="rounded-lg bg-black px-4 py-2 text-sm font-medium text-white">Send</button>
+        <pre data-result class="overflow-auto rounded-lg bg-zinc-100 p-3 text-xs empty:hidden"></pre>
     </form>
 
     <section class="space-y-2">
