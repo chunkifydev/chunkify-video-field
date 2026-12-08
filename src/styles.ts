@@ -30,13 +30,19 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 /* The page's own elements keep their natural size and place; page CSS overrides these. */
 ::slotted([slot="trigger"]), ::slotted([slot="retry"]) { align-self: flex-start; }
 ::slotted([slot="remove"]) { position: absolute; top: 8px; right: 8px; }
+::slotted([slot="media"]) { display: block; }
 .add { font-weight: 600; }
 .hint { font-size: .875em; color: var(--_muted); }
 
+.frame {
+    position: relative;
+    /* Portrait videos narrow the frame rather than letterboxing it. */
+    width: min(100%, calc(var(--chunkify-video-field-max-height, 480px) * var(--_ratio-number, 1.7778)));
+}
+/* The page's own media element takes the width its page gives it. */
+.root[data-own-media] .frame { width: 100%; }
 .stage {
     position: relative; overflow: hidden;
-    /* Portrait videos narrow the stage rather than letterboxing it. */
-    width: min(100%, calc(var(--chunkify-video-field-max-height, 480px) * var(--_ratio-number, 1.7778)));
     aspect-ratio: var(--_ratio, 16 / 9);
     border-radius: var(--_radius); background: #000; color: #fff;
 }
@@ -70,10 +76,16 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .remove:hover:not(:disabled) { background: rgb(0 0 0 / .9); }
 .remove:focus-visible { outline-color: #fff; }
 .remove svg { width: 16px; height: 16px; }
+/* Over the page's own media element the button is a small, quiet mark in the page's text color. */
+.root[data-own-media] .remove { width: 24px; height: 24px; background: transparent; color: var(--_muted); }
+.root[data-own-media] .remove:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); color: inherit; }
+.root[data-own-media] .remove:focus-visible { outline-color: var(--_accent); }
+.root[data-own-media] .remove svg { width: 12px; height: 12px; }
 /* A finger needs a larger target than a mouse pointer. */
 @media (pointer: coarse) {
-    .remove { width: 44px; height: 44px; }
+    .remove, .root[data-own-media] .remove { width: 44px; height: 44px; }
     .remove svg { width: 20px; height: 20px; }
+    .root[data-own-media] .remove svg { width: 16px; height: 16px; }
     .retry { min-height: 44px; }
 }
 
@@ -90,15 +102,21 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 }
 
 /* One section per state. */
-.root[data-state="empty"] :is(.stage, .progress, .message, .message-slot, .actions),
+.root[data-state="empty"] :is(.frame, .progress, .message, .message-slot, .actions),
+.root[data-own-media] .stage,
+.root:not([data-own-media]) .media,
+.root[data-own-media][data-media-message] :is(.message, .message-slot),
+.root[data-own-media][data-media-progress] :is(.progress, .progress-slot),
 .root:not([data-state="empty"]) :is(.zone, .trigger),
 .root[data-own-trigger] .zone,
 .root:not([data-state="uploading"]) :is(.progress, .progress-slot),
 .root[data-own-progress][data-state="uploading"] :is(.message, .message-slot),
 .root:not([data-state="error"]) .actions,
 .root:is([data-state="processing"], [data-state="review"], [data-state="ready"]) :is(.message, .message-slot),
-.root[data-state="ready"] :is(.preview, .tile, .overlay),
+.root[data-state="ready"]:not([data-player-off]) :is(.preview, .tile),
+.root[data-state="ready"] .overlay,
 .root:not([data-state="ready"]) .embed,
+.root[data-player-off] .embed,
 .root:not(:is([data-state="processing"], [data-state="review"])) .overlay,
 .root[data-state="review"] .spinner,
 .root[data-preview="video"] .tile,

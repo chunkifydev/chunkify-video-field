@@ -300,3 +300,100 @@ test('texts come from label attributes, and the labels property wins over them',
     assert.equal(h.$('.add').textContent, 'Choisir');
     assert.equal(h.$('.hint').textContent, 'or drop it here');
 });
+
+test('player="off" keeps the first frame once the video is ready, and loads the player when turned back on', async t => {
+    const h = setup(t, { attrs: { player: 'off' } });
+    await flush();
+    h.choose(); await flush();
+    h.server.statuses.push('playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.input().value, 'ast_new');
+    assert.equal(h.$('.embed').getAttribute('src'), null, 'the player is not loaded');
+    assert.ok(h.$('.root').hasAttribute('data-player-off'));
+    assert.equal(h.$('.name').textContent, 'clip.mp4', 'the file stays shown in place of the player');
+
+    h.field.removeAttribute('player');
+    assert.equal(h.$('.embed').getAttribute('src'), 'https://chunkify.test/embed/ast_new');
+    h.field.player = 'off';
+    assert.equal(h.$('.embed').getAttribute('src'), null);
+});
+
+test('an element in the media slot replaces the frame, with the file name, poster and current text', async t => {
+    const h = setup(t);
+    await flush();
+    const files = [];
+    h.field.addEventListener('filechange', event => files.push(event.detail.file));
+    const card = own(h, 'div', 'media');
+    const name = h.window.document.createElement('chunkify-video-field-file-name');
+    const poster = h.window.document.createElement('chunkify-video-field-poster');
+    const message = h.window.document.createElement('chunkify-video-field-message');
+    const size = h.window.document.createElement('chunkify-video-field-file-size');
+    const duration = h.window.document.createElement('chunkify-video-field-duration');
+    card.append(poster, name, size, duration, message);
+    await flush();
+    assert.equal(h.field.file, null);
+    assert.equal(poster.hasAttribute('available'), false);
+
+    h.server.holdPut = true;
+    h.choose(); await flush();
+    assert.ok(h.$('.root').hasAttribute('data-own-media'));
+    assert.ok(h.$('.root').hasAttribute('data-media-message'), 'the element carries the text, so the built-in one steps aside');
+    assert.equal(h.$('.root').hasAttribute('data-media-progress'), false, 'the built-in progress bar stays');
+    assert.equal(name.textContent, 'clip.mp4');
+    assert.equal(size.textContent, '10 bytes');
+    assert.equal(duration.textContent, '', 'empty until the browser has read the file');
+    // The objects come from the page's window, so they are compared by content.
+    assert.equal(JSON.stringify(h.field.file), '{"name":"clip.mp4","size":10,"type":"video/mp4"}');
+    assert.equal(JSON.stringify(files.at(-1)), JSON.stringify(h.field.file));
+    // A helper added later starts from the field's current file.
+    const late = h.window.document.createElement('chunkify-video-field-file-name');
+    card.append(late);
+    assert.equal(late.textContent, 'clip.mp4');
+    // The poster arrives from the field once the browser has decoded a frame.
+    poster.src = 'blob:poster';
+    assert.equal(poster.querySelector('img').getAttribute('src'), 'blob:poster');
+    assert.ok(poster.hasAttribute('available'));
+    poster.src = '';
+    assert.equal(poster.querySelector('img'), null);
+
+    h.puts[0].respond(); await flush();
+    assert.equal(h.field.state, 'processing');
+    assert.equal(message.textContent, 'Processing…');
+    assert.ok(h.$('.root').hasAttribute('data-own-media'));
+
+    // The player takes the element's place when the video is ready, unless it is off.
+    h.server.statuses.push('playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.$('.root').hasAttribute('data-own-media'), false);
+    assert.equal(message.textContent, '');
+    h.field.setAttribute('player', 'off');
+    assert.ok(h.$('.root').hasAttribute('data-own-media'));
+
+    click(h, h.$('.remove'));
+    assert.equal(h.field.state, 'empty');
+    assert.equal(h.field.file, null);
+    assert.equal(name.textContent, '');
+    assert.equal(files.at(-1), null);
+
+    // A previewed step shows a placeholder where an upload has the video's first frame.
+    h.field.setAttribute('preview', 'uploading');
+    assert.match(poster.querySelector('img').getAttribute('src'), /^data:image\/svg\+xml,/);
+    assert.equal(name.textContent, 'video.mp4');
+    assert.equal(size.textContent, '9.4 MB');
+    assert.equal(duration.textContent, '0:32');
+    // A design tool can give the preview its own image and a page to show as the player.
+    h.field.setAttribute('preview-poster', 'https://site.test/sample.jpg');
+    h.field.setAttribute('preview-player', 'https://site.test/player.html');
+    assert.equal(poster.querySelector('img').getAttribute('src'), 'https://site.test/sample.jpg');
+    assert.equal(h.$('.preview').getAttribute('poster'), 'https://site.test/sample.jpg');
+    h.field.removeAttribute('player');
+    h.field.setAttribute('preview', 'ready');
+    assert.equal(h.$('.embed').getAttribute('src'), 'https://site.test/player.html');
+    h.field.setAttribute('player', 'off');
+    assert.equal(h.$('.embed').getAttribute('src'), null);
+    h.field.removeAttribute('preview');
+    assert.equal(poster.querySelector('img'), null);
+    assert.equal(h.$('.preview').getAttribute('poster'), null);
+});

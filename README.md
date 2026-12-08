@@ -49,10 +49,11 @@ The form receives `video=ast_…`. Show the video anywhere with:
 | `value-format` | `id` (default) submits the Asset ID. `embed-url` submits the full embed URL. |
 | `required` | Blocks submission until a video is uploaded. |
 | `disabled` | Disables the field and leaves it out of the submission. |
+| `player="off"` | Keeps the video's first frame once it is ready, instead of loading the player. See [Without the player](#without-the-player). |
 | `label-*` | Replaces one of the field's texts, such as `label-add` or `label-hint`. See [Texts](#texts). |
 | `preview` | Shows a step without uploading, while you style it: `uploading`, `processing`, `ready`, `error`, … |
 
-Properties mirror the attributes (`uploadLink`, `valueFormat`, …). The field also exposes `state`, `asset` (the Asset ID whatever the value format), `embedUrl` and `removeVideo()`.
+Properties mirror the attributes (`uploadLink`, `valueFormat`, …). The field also exposes `state`, `asset` (the Asset ID whatever the value format), `embedUrl`, `file` (the chosen file's name, size, type, duration and poster) and `removeVideo()`.
 
 ### Texts
 
@@ -88,6 +89,7 @@ The `labels` property sets several at once from JavaScript and wins over the att
 | `statechange` | `{ state }` | The field moved to another state, such as `ready` when the video can play. |
 | `upload-progress` | `{ progress }` | Upload progress, from 0 to 100. |
 | `upload-error` | `{ error, status }` | The upload failed. |
+| `filechange` | `{ file }` | The chosen file's details changed: a file was chosen, its poster is ready, or it was removed. |
 
 Events are how your code reacts to the field: listen with `addEventListener`, or with the `on…` props in React.
 
@@ -138,6 +140,7 @@ The slots:
 | Slot | Replaces | Notes |
 | --- | --- | --- |
 | `trigger` | The drop area. | Clicking it opens the file picker. A link or control inside it keeps its own behavior. |
+| `media` | The frame that shows the video while it uploads and is processed. | Build your own card with the elements below. The player takes its place once the video is ready, unless `player="off"`. |
 | `progress` | The progress bar and its text. | Use the two progress elements below inside it. |
 | `message` | The text under the preview: upload progress and errors. | Put `<chunkify-video-field-message>` inside it for the text. |
 | `remove` | The button that removes the video. | Clicking it removes the video. Placed at the top right of the preview unless your CSS moves it. |
@@ -146,11 +149,15 @@ The slots:
 
 Use native elements such as `<button>`, so they keep their keyboard and accessibility support.
 
-Three elements carry the field's live values into your own markup. They have no styles of their own:
+Seven elements carry the field's live values into your own markup. They have no styles of their own:
 
 - `<chunkify-video-field-progress-bar>` is as wide as the upload is far, and announces itself as a progress bar.
 - `<chunkify-video-field-progress-text>` contains the percentage, such as `42%`.
-- `<chunkify-video-field-message>` contains the field's current text, such as an error.
+- `<chunkify-video-field-message>` contains the field's current text: the upload's progress, `Processing…`, or an error.
+- `<chunkify-video-field-poster>` contains an image of the video's first frame. It has the `available` attribute while there is one.
+- `<chunkify-video-field-file-name>` contains the name of the chosen file.
+- `<chunkify-video-field-file-size>` contains its size, such as `24.5 MB`.
+- `<chunkify-video-field-duration>` contains the video's length, such as `0:32`. It is empty when the browser cannot read the file.
 
 ```html
 <chunkify-video-field name="video" upload-link="https://chunkify.dev/upload/ulk_...">
@@ -170,9 +177,33 @@ Three elements carry the field's live values into your own markup. They have no 
 </chunkify-video-field>
 ```
 
-The player shown once the video is ready uses the Project's Player settings. To see a step while you style it, set the `preview` attribute: `preview="uploading"`, or `processing`, `error`, `ready`.
+The player shown once the video is ready uses the Project's Player settings. To see a step while you style it, set the `preview` attribute: `preview="uploading"`, or `processing`, `error`, `ready`. A previewed step uses a sample file name and a placeholder image. Design tools can set `preview-poster` to an image URL, and `preview-player` to the page shown in place of the player.
 
-In React, pass your elements as children of `<ChunkifyVideoField>`, each with its `slot`, and import `ChunkifyVideoFieldProgressBar`, `ChunkifyVideoFieldProgressText` and `ChunkifyVideoFieldMessage` from `@chunkify/video-field/react`.
+In React, pass your elements as children of `<ChunkifyVideoField>`, each with its `slot`, and import `ChunkifyVideoFieldProgressBar`, `ChunkifyVideoFieldProgressText`, `ChunkifyVideoFieldMessage`, `ChunkifyVideoFieldPoster`, `ChunkifyVideoFieldFileName`, `ChunkifyVideoFieldFileSize` and `ChunkifyVideoFieldDuration` from `@chunkify/video-field/react`.
+
+### Without the player
+
+Set `player="off"` when a still image is enough, or when your page cannot load an iframe. The field uploads and submits the video as usual, and keeps showing its first frame once the video is ready.
+
+To draw that frame yourself, put your own element in the `media` slot. It replaces the built-in frame at every step, so style each step with the field's `state` attribute. When it contains the message or a progress element, the built-in one under it is hidden:
+
+```html
+<chunkify-video-field name="video" upload-link="https://chunkify.dev/upload/ulk_..." player="off">
+  <div slot="media" class="flex items-center gap-4 rounded-xl border border-zinc-200 p-3">
+    <chunkify-video-field-poster class="size-16 shrink-0 overflow-hidden rounded-lg bg-zinc-100 [&_img]:size-full [&_img]:object-cover"></chunkify-video-field-poster>
+    <div class="min-w-0">
+      <chunkify-video-field-file-name class="block truncate text-sm font-medium"></chunkify-video-field-file-name>
+      <chunkify-video-field-message class="text-sm text-zinc-500 [[state=error]_&]:text-red-600"></chunkify-video-field-message>
+      <span class="hidden text-sm text-green-700 [[state=ready]_&]:inline">Ready to send</span>
+    </div>
+  </div>
+  <button slot="remove" type="button" class="right-3 top-1/2 -translate-y-1/2 text-sm underline">Remove</button>
+</chunkify-video-field>
+```
+
+The poster and the file's duration come from the visitor's browser, which cannot read every format. Give the poster element a background for the files it cannot show. A saved `value` has no file, so its poster and file name are empty. On a page that edits an earlier submission, show the saved video with an [embed](https://chunkify.dev/docs/integration/embed) and leave the field empty: a new upload gives your form the Asset ID that replaces the old one.
+
+From JavaScript, `field.file` returns the same details: `{ name, size, type, duration, posterUrl }`, or `null`. Listen to `filechange` to follow them. In React, use the `player` and `onFileChange` props.
 
 ### Accessibility
 

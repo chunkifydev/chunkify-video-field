@@ -1,5 +1,5 @@
 import '../chunkify-video-field';
 
-export { ChunkifyVideoField, ChunkifyVideoFieldMessage, ChunkifyVideoFieldProgressBar, ChunkifyVideoFieldProgressText } from './ChunkifyVideoField';
+export { ChunkifyVideoField, ChunkifyVideoFieldDuration, ChunkifyVideoFieldFileName, ChunkifyVideoFieldFileSize, ChunkifyVideoFieldMessage, ChunkifyVideoFieldPoster, ChunkifyVideoFieldProgressBar, ChunkifyVideoFieldProgressText } from './ChunkifyVideoField';
 export type { ChunkifyVideoFieldProps, ChunkifyVideoFieldHelperProps } from './ChunkifyVideoField';
-export type { UploadLinkConfig, VideoFieldLabels, VideoFieldState, VideoFieldValueFormat } from '../chunkify-video-field';
+export type { UploadLinkConfig, VideoFieldFile, VideoFieldLabels, VideoFieldPlayer, VideoFieldState, VideoFieldValueFormat } from '../chunkify-video-field';

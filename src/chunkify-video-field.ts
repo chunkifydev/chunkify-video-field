@@ -4,6 +4,19 @@ import { icons, styles } from './styles';
 
 export type VideoFieldState = 'empty' | 'uploading' | 'processing' | 'review' | 'ready' | 'error' | 'unavailable';
 export type VideoFieldValueFormat = 'id' | 'embed-url';
+export type VideoFieldPlayer = 'on' | 'off';
+
+/** What the field knows about the video file chosen in it. */
+export interface VideoFieldFile {
+    name: string;
+    /** Size in bytes. */
+    size: number;
+    type: string;
+    /** Length in seconds, when the browser can read the file. */
+    duration?: number;
+    /** A still image of the video's first frame, when the browser can decode the file. */
+    posterUrl?: string;
+}
 
 /** The public settings of an upload link, returned by `GET {upload-link}/config`. */
 export interface UploadLinkConfig {
@@ -70,6 +83,13 @@ const ASSET_ID = /ast_[A-Za-z0-9]+/;
 const VIDEO_EXTENSIONS = /\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv|mpg|mpeg|ts|mts|m2ts|3gp|ogv|mxf)$/i;
 const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
+/** The still image a previewed step shows where a real upload has the video's first frame. */
+const PREVIEW_POSTER = 'data:image/svg+xml,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">'
+    + '<stop offset="0" stop-color="#d4d4d8"/><stop offset="1" stop-color="#a1a1aa"/></linearGradient></defs>'
+    + '<rect width="320" height="180" fill="url(#g)"/><circle cx="160" cy="90" r="30" fill="#fff" fill-opacity=".85"/>'
+    + '<path d="M151 75v30l25-15z" fill="#52525b"/></svg>');
+
 /** A failure the uploader reports without offering Retry. */
 const rejection = (message: string) => ({ message, status: -2 });
 
@@ -84,6 +104,13 @@ function formatDuration(seconds: number) {
     if (seconds < 60) return `${Math.round(seconds)} s`;
     const minutes = seconds / 60;
     return minutes < 60 ? `${Math.round(minutes)} min` : `${(minutes / 60).toFixed(1).replace(/\.0$/, '')} h`;
+}
+
+/** A length for people, such as "0:32" or "1:04:10". */
+function formatClock(seconds: number) {
+    const total = Math.max(0, Math.round(seconds));
+    const hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), rest = String(total % 60).padStart(2, '0');
+    return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 interface Turnstile {
@@ -112,7 +139,7 @@ const ElementBase = (typeof HTMLElement !== 'undefined' ? HTMLElement : class {}
 
 export class ChunkifyVideoField extends ElementBase {
     static formAssociated = true;
-    static observedAttributes = ['name', 'value', 'upload-link', 'required', 'disabled', 'value-format', 'preview', ...labelKeys.map(labelAttribute)];
+    static observedAttributes = ['name', 'value', 'upload-link', 'required', 'disabled', 'value-format', 'player', 'preview', 'preview-poster', 'preview-player', ...labelKeys.map(labelAttribute)];
 
     private internals?: ElementInternals;
     private initialized = false;
@@ -130,6 +157,7 @@ export class ChunkifyVideoField extends ElementBase {
     /** The session of the video uploaded in this field, kept so removing it can delete the upload. */
     private session?: UploadSession;
     private previewUrl?: string;
+    private fileInfo?: VideoFieldFile;
     private metadata?: Promise<{ duration: number } | undefined>;
     private poll?: ReturnType<typeof setTimeout>;
     private pollAttempt = 0;
@@ -176,13 +204,14 @@ export class ChunkifyVideoField extends ElementBase {
             if ((value ?? '') !== this.value) this.setValue(value ?? '', false);
             return;
         }
-        if (name === 'preview') { this.showPreview(); return; }
+        if (name.startsWith('preview')) { this.showPreview(); return; }
         if (name.startsWith('label-')) { this.refreshLabels(); return; }
         if (name === 'upload-link') {
             this.config = this.configRequest = undefined;
             void this.loadConfig();
         }
         if (name === 'value-format') this.writeValue(false);
+        if (name === 'player' && this._state === 'ready') this.showPlayer();
         this.sync();
     }
 
@@ -211,6 +240,11 @@ export class ChunkifyVideoField extends ElementBase {
     set disabled(value: boolean) { this.toggleAttribute('disabled', Boolean(value)); }
     get valueFormat(): VideoFieldValueFormat { return this.getAttribute('value-format') === 'embed-url' ? 'embed-url' : 'id'; }
     set valueFormat(value: VideoFieldValueFormat) { this.setAttribute('value-format', value); }
+    /** `off` keeps the video's first frame once it is ready, instead of loading the player. */
+    get player(): VideoFieldPlayer { return this.getAttribute('player') === 'off' ? 'off' : 'on'; }
+    set player(value: VideoFieldPlayer) { this.setAttribute('player', value); }
+    /** The file chosen in this field, or `null` for an empty field or a saved value. */
+    get file(): VideoFieldFile | null { return this.fileInfo ? { ...this.fileInfo } : null; }
 
     /**
      * The field's texts. Each one can be replaced for translation, with a `label-*` attribute
@@ -240,6 +274,8 @@ export class ChunkifyVideoField extends ElementBase {
     /**
      * The `preview` attribute shows one of the field's states without uploading anything,
      * for design tools and style guides: `preview="uploading"`. Removing it returns to the real field.
+     * `preview-poster` is the image shown as the video's first frame, and `preview-player` the page
+     * shown in place of the player.
      */
     private showPreview() {
         if (!this.initialized) return;
@@ -249,13 +285,21 @@ export class ChunkifyVideoField extends ElementBase {
         this.previewing = requested !== null;
         this.resetMedia();
         this.assetId = '';
-        if (state === 'uploading' || state === 'error') {
+        if (state !== 'empty') {
+            const poster = this.getAttribute('preview-poster');
+            this.setFile({ name: 'video.mp4', size: 9_880_646, type: 'video/mp4', duration: 32, posterUrl: poster || PREVIEW_POSTER });
             this.$('.name').textContent = 'video.mp4';
+            // A given image stands in for the first frame of the built-in frame too.
+            if (poster) { this.$('.preview').setAttribute('poster', poster); this.root.dataset.preview = 'video'; }
+        }
+        if (state === 'processing' || state === 'review') this.setMessage(state === 'review' ? this._labels.review : this._labels.processing);
+        if (state === 'uploading' || state === 'error') {
             this.setMessage(state === 'error' ? this._labels.uploadFailed : `${this._labels.uploading} 40%`);
             this.root.toggleAttribute('data-retryable', state === 'error');
             this.setProgress(state === 'error' ? 0 : 40);
         }
         this.setState(state);
+        if (state === 'ready') this.showPlayer();
     }
 
     /** Removes the video. A video uploaded in this field is also deleted from Chunkify. */
@@ -283,11 +327,14 @@ export class ChunkifyVideoField extends ElementBase {
                         <span class="hint"></span>
                     </button>
                     <slot name="trigger" class="trigger"></slot>
-                    <div class="stage">
-                        <video class="preview" muted playsinline preload="metadata" tabindex="-1"></video>
-                        <div class="tile">${icons.video}<span class="name"></span><span class="size"></span></div>
-                        <iframe class="embed" title="" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
-                        <div class="overlay"><slot name="processing"><span class="spinner"></span><span class="status"></span></slot></div>
+                    <div class="frame">
+                        <div class="stage">
+                            <video class="preview" muted playsinline preload="metadata" tabindex="-1"></video>
+                            <div class="tile">${icons.video}<span class="name"></span><span class="size"></span></div>
+                            <iframe class="embed" title="" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
+                            <div class="overlay"><slot name="processing"><span class="spinner"></span><span class="status"></span></slot></div>
+                        </div>
+                        <slot name="media" class="media"></slot>
                         <slot name="remove"><button type="button" class="remove">${icons.close}</button></slot>
                     </div>
                     <slot name="progress" class="progress-slot">
@@ -342,6 +389,8 @@ export class ChunkifyVideoField extends ElementBase {
         const ownProgress = () => this.root.toggleAttribute('data-own-progress', (progress.assignedElements?.().length ?? 0) > 0);
         progress.addEventListener('slotchange', ownProgress);
         ownProgress();
+        // The page's own element in the media slot stands in for the built-in frame.
+        this.$('.media').addEventListener('slotchange', () => this.sync());
         this.$('.remove').addEventListener('click', remove);
         this.$('.retry').addEventListener('click', retry);
 
@@ -378,6 +427,52 @@ export class ChunkifyVideoField extends ElementBase {
             }
         });
         preview.addEventListener('error', () => { delete this.root.dataset.preview; });
+        // The first frame is on screen once either event fires, depending on the browser.
+        for (const type of ['loadeddata', 'seeked']) preview.addEventListener(type, () => this.capturePoster(preview));
+    }
+
+    /** Keeps a still image of the video's first frame for the page's own elements. */
+    private capturePoster(preview: HTMLVideoElement) {
+        const file = this.fileInfo;
+        if (!file || file.posterUrl || !preview.videoWidth || !preview.videoHeight) return;
+        try {
+            const scale = Math.min(1, 640 / preview.videoWidth);
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(preview.videoWidth * scale);
+            canvas.height = Math.round(preview.videoHeight * scale);
+            const context = canvas.getContext('2d');
+            if (!context) return;
+            context.drawImage(preview, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(blob => {
+                if (!blob || this.fileInfo !== file || file.posterUrl) return;
+                file.posterUrl = URL.createObjectURL(blob);
+                this.fileChanged();
+            }, 'image/jpeg', 0.8);
+        } catch { /* The built-in frame and the page's fallback remain. */ }
+    }
+
+    private setFile(file?: VideoFieldFile) {
+        if (this.fileInfo?.posterUrl?.startsWith('blob:')) URL.revokeObjectURL(this.fileInfo.posterUrl);
+        if (!file && !this.fileInfo) return;
+        this.fileInfo = file;
+        this.fileChanged();
+    }
+
+    /** Carries the file's details to the page's own elements and listeners. */
+    private fileChanged() {
+        const file = this.fileInfo;
+        for (const helper of this.querySelectorAll<ChunkifyVideoFieldPoster>('chunkify-video-field-poster')) helper.src = file?.posterUrl ?? '';
+        for (const helper of this.querySelectorAll<FileDetailElement>('chunkify-video-field-file-name, chunkify-video-field-file-size, chunkify-video-field-duration')) helper.show(file);
+        this.dispatchEvent(new CustomEvent('filechange', { detail: { file: this.file } }));
+    }
+
+    /** Loads the player once the video is ready, unless the page turned it off. */
+    private showPlayer() {
+        const embed = this.$<HTMLIFrameElement>('.embed');
+        const url = this.previewing ? this.getAttribute('preview-player') ?? '' : this.embedUrl;
+        if (this.player === 'off' || !url) { embed.removeAttribute('src'); return; }
+        if (embed.getAttribute('src') !== url) embed.src = url;
+        embed.title = this._labels.player;
     }
 
     private renderLabels() {
@@ -425,6 +520,14 @@ export class ChunkifyVideoField extends ElementBase {
         this.input.disabled = disabled;
         for (const button of this.shadowRoot!.querySelectorAll('button')) button.disabled = disabled;
         this.root.dataset.state = this._state;
+        this.root.toggleAttribute('data-player-off', this.player === 'off');
+        // The page's own media element shows at every step but the player's.
+        const ownMedia = (this.$<HTMLSlotElement>('.media').assignedElements?.().length ?? 0) > 0;
+        this.root.toggleAttribute('data-own-media', ownMedia && !(this._state === 'ready' && this.player === 'on'));
+        // A media element that carries the text or the progress itself replaces the built-in ones.
+        const inMedia = (selector: string) => ownMedia && Boolean(this.querySelector(`:scope > [slot="media"] ${selector}`));
+        this.root.toggleAttribute('data-media-message', inMedia('chunkify-video-field-message'));
+        this.root.toggleAttribute('data-media-progress', inMedia('chunkify-video-field-progress-bar, chunkify-video-field-progress-text'));
         this.$('.status').textContent = this._state === 'review' ? this._labels.review : this._labels.processing;
         if (this._state === 'unavailable' && this._message !== this._labels.unavailable) this.setMessage(this._labels.unavailable);
         this.setAttribute('state', this._state);
@@ -492,6 +595,7 @@ export class ChunkifyVideoField extends ElementBase {
         this.resetMedia();
         this.assetId = assetId;
         this.writeValue(notify);
+        this.setMessage(this._labels.processing);
         this.setState('processing');
         this.schedulePoll(0);
     }
@@ -514,9 +618,11 @@ export class ChunkifyVideoField extends ElementBase {
         this.session = undefined;
         this.metadata = undefined;
         if (!this.initialized) return;
+        this.setFile();
         this.resetUploader();
         const preview = this.$<HTMLVideoElement>('.preview');
         preview.removeAttribute('src');
+        preview.removeAttribute('poster');
         preview.load?.();
         if (this.previewUrl) URL.revokeObjectURL(this.previewUrl);
         this.previewUrl = undefined;
@@ -544,6 +650,8 @@ export class ChunkifyVideoField extends ElementBase {
         this.$('.size').textContent = formatBytes(file.size);
         this.setMessage(this._labels.uploading);
         this.setProgress(0);
+        const info: VideoFieldFile = { name: file.name, size: file.size, type: file.type };
+        this.setFile(info);
 
         // The browser shows the first frame when it can decode the file; the tile stays otherwise.
         const preview = this.$<HTMLVideoElement>('.preview');
@@ -555,7 +663,11 @@ export class ChunkifyVideoField extends ElementBase {
                 preview.removeEventListener('error', failed);
                 resolve(value);
             };
-            const loaded = () => done(Number.isFinite(preview.duration) ? { duration: preview.duration } : undefined);
+            const loaded = () => {
+                const known = Number.isFinite(preview.duration);
+                if (known && this.fileInfo === info) { info.duration = preview.duration; this.fileChanged(); }
+                done(known ? { duration: preview.duration } : undefined);
+            };
             const failed = () => done();
             const timer = setTimeout(done, 3000);
             preview.addEventListener('loadedmetadata', loaded);
@@ -591,7 +703,8 @@ export class ChunkifyVideoField extends ElementBase {
         }
         this.assetId = assetId;
         this.writeValue(true);
-        if (this.config?.review) { this.setState('review'); return; }
+        if (this.config?.review) { this.setMessage(this._labels.review); this.setState('review'); return; }
+        this.setMessage(this._labels.processing);
         this.setState('processing');
         this.schedulePoll(1000);
     }
@@ -626,8 +739,8 @@ export class ChunkifyVideoField extends ElementBase {
         if (assetId !== this.assetId || this._state !== 'processing') return;
 
         if (status === 'playable') {
-            this.$<HTMLIFrameElement>('.embed').src = this.embedUrl;
-            this.$<HTMLIFrameElement>('.embed').title = this._labels.player;
+            this.showPlayer();
+            this.setMessage('');
             this.setState('ready');
         } else if (status === 'unavailable' && this.session) {
             // The video uploaded here was rejected or failed, so the form must not submit it.
@@ -796,10 +909,65 @@ export class ChunkifyVideoFieldMessage extends ElementBase {
     }
 }
 
+/** The first frame of the video chosen in the field, as an image. It has the `available` attribute while there is one. */
+export class ChunkifyVideoFieldPoster extends ElementBase {
+    private _src = '';
+
+    get src(): string { return this._src; }
+    set src(value: string) {
+        this._src = value ?? '';
+        if (this.isConnected) this.show();
+    }
+
+    connectedCallback() {
+        this._src = this.closest<ChunkifyVideoField>('chunkify-video-field')?.file?.posterUrl ?? this._src;
+        this.show();
+    }
+
+    private show() {
+        let image = this.querySelector<HTMLImageElement>(':scope > img[data-chunkify-video-field]');
+        this.toggleAttribute('available', Boolean(this._src));
+        if (!this._src) { image?.remove(); return; }
+        if (!image) {
+            image = document.createElement('img');
+            image.setAttribute('data-chunkify-video-field', '');
+            image.alt = '';
+            this.prepend(image);
+        }
+        if (image.getAttribute('src') !== this._src) image.src = this._src;
+    }
+}
+
+/** One detail of the video file chosen in the field, as text inside a page's own elements. Empty when unknown. */
+abstract class FileDetailElement extends ElementBase {
+    connectedCallback() { this.show(this.closest<ChunkifyVideoField>('chunkify-video-field')?.file); }
+    show(file?: VideoFieldFile | null) { this.textContent = file ? this.text(file) : ''; }
+    protected abstract text(file: VideoFieldFile): string;
+}
+
+/** The name of the chosen file, such as "clip.mp4". */
+export class ChunkifyVideoFieldFileName extends FileDetailElement {
+    protected text(file: VideoFieldFile) { return file.name; }
+}
+
+/** The size of the chosen file, such as "24.5 MB". */
+export class ChunkifyVideoFieldFileSize extends FileDetailElement {
+    protected text(file: VideoFieldFile) { return file.size ? formatBytes(file.size) : ''; }
+}
+
+/** The length of the chosen video, such as "0:32", when the browser can read the file. */
+export class ChunkifyVideoFieldDuration extends FileDetailElement {
+    protected text(file: VideoFieldFile) { return file.duration === undefined ? '' : formatClock(file.duration); }
+}
+
 if (typeof window !== 'undefined') {
     for (const [name, element] of [
         ['chunkify-video-field', ChunkifyVideoField],
         ['chunkify-video-field-message', ChunkifyVideoFieldMessage],
+        ['chunkify-video-field-poster', ChunkifyVideoFieldPoster],
+        ['chunkify-video-field-file-name', ChunkifyVideoFieldFileName],
+        ['chunkify-video-field-file-size', ChunkifyVideoFieldFileSize],
+        ['chunkify-video-field-duration', ChunkifyVideoFieldDuration],
         ['chunkify-video-field-progress-bar', ChunkifyVideoFieldProgressBar],
         ['chunkify-video-field-progress-text', ChunkifyVideoFieldProgressText],
     ] as const) {
@@ -813,5 +981,9 @@ declare global {
         'chunkify-video-field-progress-bar': ChunkifyVideoFieldProgressBar;
         'chunkify-video-field-progress-text': ChunkifyVideoFieldProgressText;
         'chunkify-video-field-message': ChunkifyVideoFieldMessage;
+        'chunkify-video-field-poster': ChunkifyVideoFieldPoster;
+        'chunkify-video-field-file-name': ChunkifyVideoFieldFileName;
+        'chunkify-video-field-file-size': ChunkifyVideoFieldFileSize;
+        'chunkify-video-field-duration': ChunkifyVideoFieldDuration;
     }
 }
