@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+  # Publishes a tag that is already released, if its first attempt failed.
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Release tag to publish, such as v0.1.0
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+jobs:
+  # Opens the release pull request from the Conventional Commits on main, and
+  # creates the release when that pull request is merged.
+  release-please:
+    if: github.repository == 'chunkifydev/chunkify-video-field' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4.4.1
+        id: release
+
+  # Publishes the released package to npm through trusted publishing (OIDC),
+  # so no npm token is stored in the repository.
+  publish:
+    needs: release-please
+    if: >-
+      always() && github.repository == 'chunkifydev/chunkify-video-field' &&
+      (needs.release-please.outputs.release_created == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name || inputs.ref }}
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      # Trusted publishing needs npm 11.5.1 or later; npm 12 changes install defaults.
+      - run: npm install -g npm@11
+      - run: npm ci
+      - run: npm run typecheck
+      # Builds dist/ from a clean checkout, then runs the tests against it.
+      - run: npm test
+      # Skips a version that is already on npm, such as a first release
+      # published by hand before trusted publishing could be set up.
+      - name: Publish to npm
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if npm view "@chunkify/video-field@$version" version >/dev/null 2>&1; then
+            echo "@chunkify/video-field@$version is already published"
+          else
+            npm publish
+          fi

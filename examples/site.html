@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Video field on a sample website</title>
+    <!-- A sample website form holding the field, drawn inside a browser window for documentation screenshots.
+         ?shot=own replaces every built-in element with the page's own. ?preview= shows a step without uploading.
+         ?link= sets a real upload link, to upload a real video. ?stable=1 and ?zoom=2 are for screen recordings. -->
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5"></script>
+    <script src="/dist/chunkify-video-field.js"></script>
+    <style>
+        body { margin: 0; background: linear-gradient(135deg, #86e3bb 0%, #2fae7c 45%, #116b49 100%); }
+        .serif { font-family: Georgia, 'Times New Roman', serif; }
+    </style>
+</head>
+<body class="font-sans text-zinc-900">
+    <div id="frame" class="w-[908px] p-[52px]">
+        <div class="overflow-hidden rounded-[14px] bg-[#fbfaf9] shadow-2xl">
+            <div class="flex h-[44px] items-center gap-[8px] border-b border-zinc-200 bg-[#f4f4f4] px-[16px]">
+                <span class="size-[12px] rounded-full bg-[#ff5f57]"></span>
+                <span class="size-[12px] rounded-full bg-[#febc2e]"></span>
+                <span class="size-[12px] rounded-full bg-[#28c840]"></span>
+                <span class="ml-[18px] text-[15px] text-zinc-400">‹</span>
+                <span class="ml-[14px] text-[15px] text-zinc-400">›</span>
+                <span class="ml-[18px] flex h-[28px] flex-1 items-center justify-center gap-[6px] rounded-[8px] bg-[#e5e5e5] text-[14px] text-zinc-600">
+                    <svg viewBox="0 0 24 24" class="size-[12px]" fill="currentColor" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h1Zm2 0h6V7a3 3 0 0 0-6 0v3Z"/></svg>
+                    example.com
+                </span>
+                <span class="w-[92px]"></span>
+            </div>
+            <div class="flex items-center justify-between border-b border-zinc-200 px-[44px] py-[14px]">
+                <span class="text-[17px] font-bold">Field Notes</span>
+                <span class="flex gap-[20px] text-[14px] text-zinc-500"><span>Stories</span><span>Photos</span><span>About</span></span>
+            </div>
+            <form class="space-y-[18px] px-[44px] pb-[40px] pt-[32px]">
+                <h1 class="serif text-[30px] font-bold leading-tight">Share your story</h1>
+                <label class="block space-y-[6px]">
+                    <span class="text-[14px] font-medium">Title</span>
+                    <input name="title" value="A morning above the river" class="w-full rounded-[8px] border border-zinc-300 bg-white px-[12px] py-[9px] text-[15px]">
+                </label>
+                <div class="space-y-[6px]">
+                    <span class="text-[14px] font-medium">Video</span>
+                    <div id="slot"></div>
+                </div>
+                <button type="button" class="rounded-[8px] bg-zinc-900 px-[18px] py-[9px] text-[15px] font-medium text-white">Publish</button>
+            </form>
+        </div>
+    </div>
+
+    <template id="own">
+        <button slot="trigger" type="button" class="flex w-full flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed border-zinc-300 bg-zinc-50 px-6 py-10 text-[15px] font-medium text-zinc-900 [[dragover]_&]:border-black">
+            Drop a video here, or click to choose
+            <span class="text-[13px] font-normal text-zinc-600">MP4 or MOV, up to 10 minutes</span>
+        </button>
+        <div slot="progress" class="flex items-center gap-3">
+            <div class="h-2 flex-1 overflow-hidden rounded-full bg-zinc-200">
+                <chunkify-video-field-progress-bar class="h-full rounded-full bg-black"></chunkify-video-field-progress-bar>
+            </div>
+            <chunkify-video-field-progress-text class="text-[14px] tabular-nums text-zinc-900"></chunkify-video-field-progress-text>
+        </div>
+        <p slot="message" class="rounded-lg bg-red-50 px-3 py-2 text-[14px] text-red-700"><chunkify-video-field-message></chunkify-video-field-message></p>
+        <button slot="retry" type="button" class="rounded-lg bg-black px-3 py-1.5 text-[14px] font-medium text-white">Try again</button>
+        <span slot="processing" class="text-[15px] font-medium text-white">Preparing your video…</span>
+        <button slot="remove" type="button" class="rounded-full bg-white/90 px-3 py-1 text-[13px] font-medium text-black shadow">Remove</button>
+    </template>
+
+    <script>
+        const query = new URLSearchParams(location.search), shot = query.get('shot') ?? 'start';
+        const field = document.createElement('chunkify-video-field');
+        field.setAttribute('name', 'video');
+        field.style.fontSize = '15px';
+        if (shot === 'own') field.append(document.getElementById('own').content.cloneNode(true));
+        if (query.get('preview')) field.setAttribute('preview', query.get('preview'));
+        if (query.get('link')) field.setAttribute('upload-link', query.get('link'));
+        // For screen recordings: a drop area as tall as the video box, so the form does not jump, and a larger scale.
+        if (query.get('stable')) field.style.setProperty('--chunkify-video-field-min-height', '403px');
+        if (query.get('zoom')) document.getElementById('frame').style.zoom = query.get('zoom');
+        document.getElementById('slot').append(field);
+    </script>
+</body>
+</html>

@@ -12,7 +12,7 @@ const processingMs = Number(process.env.PROCESSING_MS ?? 6000);
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css' };
 
 const links = {
-    ulk_demo: { accept: ['video/*'], max_file_size_bytes: 2 * 1024 ** 3, max_duration_seconds: 600, appearance: { mode: 'auto', light: { accent: '#7c3aed' }, dark: { accent: '#a78bfa' } } },
+    ulk_demo: { accept: ['video/*'], max_file_size_bytes: 2 * 1024 ** 3, max_duration_seconds: 600 },
     ulk_review: { accept: ['video/*'], review: true },
     ulk_small: { accept: ['video/mp4'], max_file_size_bytes: 1024 * 1024 },
     ulk_failing: { accept: ['video/*'] },

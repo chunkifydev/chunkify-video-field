@@ -58,7 +58,7 @@ function setup(t, { config = {}, attrs = {}, form = true } = {}) {
     field.setAttribute('upload-link', LINK);
     for (const [name, value] of Object.entries(attrs)) field.setAttribute(name, value);
     const events = [];
-    for (const type of ['change', 'statechange', 'upload-error', 'ready']) field.addEventListener(type, event => events.push(type));
+    for (const type of ['change', 'statechange', 'upload-error']) field.addEventListener(type, event => events.push(type));
     host.append(field);
     const choose = (file = new window.File(['abcdefghij'], 'clip.mp4', { type: 'video/mp4' })) => {
         const input = field.shadowRoot.querySelector('chunkify-uploader').shadowRoot.querySelector('input');
@@ -108,7 +108,7 @@ test('upload sets the Asset ID at completion, then swaps to the embed once playa
     await h.tick(2000);
     assert.equal(h.field.state, 'ready');
     assert.equal(h.$('.embed').getAttribute('src'), 'https://chunkify.test/embed/ast_new');
-    assert.ok(h.events.includes('change') && h.events.includes('ready'));
+    assert.ok(h.events.includes('change') && h.events.includes('statechange'));
 });
 
 test('removing an uploaded video clears the value and deletes the upload', async t => {
@@ -206,4 +206,225 @@ test('a disabled field disables its input and ignores drops', async t => {
     await flush();
     assert.equal(h.input().disabled, true);
     assert.equal(h.$('.zone').disabled, true);
+});
+
+const click = (h, el) => {
+    const event = new h.window.MouseEvent('click', { bubbles: true, composed: true, cancelable: true });
+    el.dispatchEvent(event);
+    return event;
+};
+const own = (h, tag, slot) => {
+    const el = h.window.document.createElement(tag);
+    el.slot = slot;
+    h.field.append(el);
+    return el;
+};
+
+test('an element in the trigger slot opens the file picker in place of the drop area', async t => {
+    const h = setup(t);
+    await flush();
+    assert.equal(h.$('.root').hasAttribute('data-own-trigger'), false);
+    const zone = own(h, 'div', 'trigger');
+    const link = h.window.document.createElement('a');
+    link.setAttribute('href', '#help');
+    zone.append(link);
+    await flush();
+    assert.equal(h.$('.root').hasAttribute('data-own-trigger'), true);
+
+    let opened = 0;
+    h.$('chunkify-uploader').addEventListener('file-select-clicked', () => opened++);
+    assert.equal(click(h, zone).defaultPrevented, true, 'the element does not submit its form');
+    assert.equal(opened, 1);
+    // A link inside the page's element keeps working.
+    assert.equal(click(h, link).defaultPrevented, false);
+    assert.equal(opened, 1);
+    // Elements outside the action slots do nothing.
+    click(h, own(h, 'span', ''));
+    click(h, own(h, 'span', 'processing'));
+    click(h, own(h, 'p', 'message'));
+    assert.equal(opened, 1);
+
+    h.field.setAttribute('disabled', '');
+    click(h, zone);
+    assert.equal(opened, 1);
+});
+
+test('elements in named slots replace the progress bar, the message and the remove button', async t => {
+    const h = setup(t);
+    await flush();
+    const progress = own(h, 'div', 'progress');
+    const bar = h.window.document.createElement('chunkify-video-field-progress-bar');
+    const text = h.window.document.createElement('chunkify-video-field-progress-text');
+    progress.append(bar, text);
+    const message = h.window.document.createElement('chunkify-video-field-message');
+    own(h, 'p', 'message').append(message);
+    const remove = own(h, 'button', 'remove');
+
+    h.field.setAttribute('preview', 'uploading');
+    assert.equal(h.field.state, 'uploading');
+    assert.equal(text.textContent, '40%');
+    assert.equal(bar.style.width, '40%');
+    assert.equal(bar.getAttribute('role'), 'progressbar');
+    assert.equal(bar.getAttribute('aria-valuenow'), '40');
+    assert.equal(message.textContent, 'Uploading… 40%');
+    // A helper added later starts from the field's current values.
+    const late = h.window.document.createElement('chunkify-video-field-progress-text');
+    progress.append(late);
+    assert.equal(late.textContent, '40%');
+
+    h.field.setAttribute('preview', 'error');
+    assert.equal(message.textContent, 'The video did not upload. Retry or remove it.');
+    assert.equal(h.$('.live').textContent, 'The video did not upload. Retry or remove it.');
+
+    // Clicking a slotted step element never opens the file picker.
+    let opened = 0;
+    h.$('chunkify-uploader').addEventListener('file-select-clicked', () => opened++);
+    click(h, progress);
+    click(h, remove);
+    assert.equal(h.field.state, 'empty');
+    assert.equal(h.$('.live').textContent, 'Video removed.');
+    assert.equal(opened, 0);
+
+    h.field.removeAttribute('preview');
+    assert.equal(h.field.state, 'empty');
+});
+
+test('texts come from label attributes, and the labels property wins over them', async t => {
+    const h = setup(t, { attrs: { 'label-add': 'Upload your clip', 'label-value-missing': 'Please add a clip.', required: '' } });
+    await flush();
+    assert.equal(h.$('.add').textContent, 'Upload your clip');
+    assert.equal(h.field.validationMessage, 'Please add a clip.');
+    h.field.setAttribute('label-hint', 'or drop it here');
+    assert.equal(h.$('.hint').textContent, 'or drop it here');
+    h.field.labels = { add: 'Choisir' };
+    assert.equal(h.$('.add').textContent, 'Choisir');
+    assert.equal(h.$('.hint').textContent, 'or drop it here');
+});
+
+test('player="off" keeps the first frame once the video is ready, and loads the player when turned back on', async t => {
+    const h = setup(t, { attrs: { player: 'off' } });
+    await flush();
+    h.choose(); await flush();
+    h.server.statuses.push('playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.input().value, 'ast_new');
+    assert.equal(h.$('.embed').getAttribute('src'), null, 'the player is not loaded');
+    assert.ok(h.$('.root').hasAttribute('data-player-off'));
+    assert.equal(h.$('.name').textContent, 'clip.mp4', 'the file stays shown in place of the player');
+
+    h.field.removeAttribute('player');
+    assert.equal(h.$('.embed').getAttribute('src'), 'https://chunkify.test/embed/ast_new');
+    h.field.player = 'off';
+    assert.equal(h.$('.embed').getAttribute('src'), null);
+});
+
+test('an element in the media slot replaces the frame, with the file name, poster and current text', async t => {
+    const h = setup(t);
+    await flush();
+    const files = [];
+    h.field.addEventListener('filechange', event => files.push(event.detail.file));
+    const card = own(h, 'div', 'media');
+    const name = h.window.document.createElement('chunkify-video-field-file-name');
+    const poster = h.window.document.createElement('chunkify-video-field-poster');
+    const message = h.window.document.createElement('chunkify-video-field-message');
+    const size = h.window.document.createElement('chunkify-video-field-file-size');
+    const duration = h.window.document.createElement('chunkify-video-field-duration');
+    const fallback = h.window.document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    poster.append(fallback);
+    card.append(poster, name, size, duration, message);
+    await flush();
+    assert.equal(h.field.file, null);
+    assert.equal(poster.hasAttribute('available'), false);
+
+    h.server.holdPut = true;
+    h.choose(); await flush();
+    assert.ok(h.$('.root').hasAttribute('data-own-media'));
+    assert.ok(h.$('.root').hasAttribute('data-media-message'), 'the element carries the text, so the built-in one steps aside');
+    assert.equal(h.$('.root').hasAttribute('data-media-progress'), false, 'the built-in progress bar stays');
+    assert.equal(name.textContent, 'clip.mp4');
+    assert.equal(size.textContent, '10 bytes');
+    assert.equal(duration.textContent, '', 'empty until the browser has read the file');
+    // The objects come from the page's window, so they are compared by content.
+    assert.equal(JSON.stringify(h.field.file), '{"name":"clip.mp4","size":10,"type":"video/mp4"}');
+    assert.equal(JSON.stringify(files.at(-1)), JSON.stringify(h.field.file));
+    // A helper added later starts from the field's current file.
+    const late = h.window.document.createElement('chunkify-video-field-file-name');
+    card.append(late);
+    assert.equal(late.textContent, 'clip.mp4');
+    // The poster arrives from the field once the browser has decoded a frame.
+    poster.src = 'blob:poster';
+    assert.equal(poster.querySelector('img').getAttribute('src'), 'blob:poster');
+    assert.ok(poster.hasAttribute('available'));
+    assert.equal(fallback.style.display, 'none', 'what the page put inside steps aside for the image');
+    poster.src = '';
+    assert.equal(poster.querySelector('img'), null);
+    assert.equal(fallback.style.display, '', 'and shows when the browser gives no image');
+
+    h.puts[0].respond(); await flush();
+    assert.equal(h.field.state, 'processing');
+    assert.equal(message.textContent, 'Processing…');
+    assert.ok(h.$('.root').hasAttribute('data-own-media'));
+
+    // The player takes the element's place when the video is ready, unless it is off.
+    h.server.statuses.push('playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.$('.root').hasAttribute('data-own-media'), false);
+    assert.equal(message.textContent, '');
+    h.field.setAttribute('player', 'off');
+    assert.ok(h.$('.root').hasAttribute('data-own-media'));
+
+    click(h, h.$('.remove'));
+    assert.equal(h.field.state, 'empty');
+    assert.equal(h.field.file, null);
+    assert.equal(name.textContent, '');
+    assert.equal(files.at(-1), null);
+
+    // A previewed step shows a placeholder where an upload has the video's first frame.
+    h.field.setAttribute('preview', 'uploading');
+    assert.match(poster.querySelector('img').getAttribute('src'), /^data:image\/svg\+xml,/);
+    assert.equal(name.textContent, 'video.mp4');
+    assert.equal(size.textContent, '9.4 MB');
+    assert.equal(duration.textContent, '0:32');
+    // A design tool can give the preview its own image and a page to show as the player.
+    h.field.setAttribute('preview-poster', 'https://site.test/sample.jpg');
+    h.field.setAttribute('preview-player', 'https://site.test/player.html');
+    assert.equal(poster.querySelector('img').getAttribute('src'), 'https://site.test/sample.jpg');
+    assert.equal(h.$('.preview').getAttribute('poster'), 'https://site.test/sample.jpg');
+    h.field.removeAttribute('player');
+    h.field.setAttribute('preview', 'ready');
+    assert.equal(h.$('.embed').getAttribute('src'), 'https://site.test/player.html');
+    h.field.setAttribute('player', 'off');
+    assert.equal(h.$('.embed').getAttribute('src'), null);
+    h.field.removeAttribute('preview');
+    assert.equal(poster.querySelector('img'), null);
+    assert.equal(h.$('.preview').getAttribute('poster'), null);
+});
+
+test('a file the browser gives no frame of shows as a row, until the player takes its place', async t => {
+    const h = setup(t);
+    await flush();
+    h.server.holdPut = true;
+    h.choose(); await flush();
+    assert.equal(h.$('.root').hasAttribute('data-row'), false, 'the frame waits a moment for the browser');
+    await h.tick(700);
+    assert.ok(h.$('.root').hasAttribute('data-row'));
+    assert.equal(h.$('.name').textContent, 'clip.mp4');
+    assert.equal(h.$('.size').textContent, '10 bytes');
+
+    h.puts[0].respond(); await flush();
+    assert.equal(h.field.state, 'processing');
+    assert.ok(h.$('.root').hasAttribute('data-row'));
+    assert.equal(h.$('.message').textContent, 'Processing…');
+
+    h.server.statuses.push('playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.$('.root').hasAttribute('data-row'), false, 'the player has its own frame');
+    h.field.setAttribute('player', 'off');
+    assert.ok(h.$('.root').hasAttribute('data-row'), 'without the player the row stays');
+
+    click(h, h.$('.remove'));
+    assert.equal(h.$('.root').hasAttribute('data-row'), false);
 });
