@@ -18,7 +18,8 @@
   ],
   "packages": {
     ".": {
-      "package-name": "@chunkify/video-field"
+      "package-name": "@chunkify/video-field",
+      "initial-version": "0.1.0"
     }
   }
 }
