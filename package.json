@@ -3,6 +3,14 @@
   "version": "0.1.0",
   "description": "Video upload field for HTML and React forms: users upload a video in your form, it plays back, and the form submits its ID",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chunkifydev/chunkify-video-field.git"
+  },
+  "homepage": "https://chunkify.dev/products/components/video-upload-field",
+  "bugs": {
+    "url": "https://github.com/chunkifydev/chunkify-video-field/issues"
+  },
   "type": "module",
   "main": "./dist/chunkify-video-field.cjs",
   "module": "./dist/chunkify-video-field.mjs",
