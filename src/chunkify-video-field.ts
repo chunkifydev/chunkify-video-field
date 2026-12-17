@@ -157,6 +157,7 @@ export class ChunkifyVideoField extends ElementBase {
     /** The session of the video uploaded in this field, kept so removing it can delete the upload. */
     private session?: UploadSession;
     private previewUrl?: string;
+    private posterTimer?: ReturnType<typeof setTimeout>;
     private frameTimer?: ReturnType<typeof setTimeout>;
     private fileInfo?: VideoFieldFile;
     private metadata?: Promise<{ duration: number } | undefined>;
@@ -195,6 +196,7 @@ export class ChunkifyVideoField extends ElementBase {
     disconnectedCallback() {
         this.form?.removeEventListener('submit', this.onSubmit, true);
         this.form = undefined;
+        this.clearPoster();
         clearTimeout(this.poll);
         this.removeChallenge();
     }
@@ -330,12 +332,13 @@ export class ChunkifyVideoField extends ElementBase {
                     <slot name="trigger" class="trigger"></slot>
                     <div class="frame">
                         <div class="stage">
-                            <video class="preview" muted playsinline preload="metadata" tabindex="-1"></video>
+                            <video id="poster-preview" class="preview" muted playsinline preload="metadata" tabindex="-1"></video>
                             <div class="tile">${icons.video}<span class="details"><span class="name"></span><span class="size"></span></span></div>
                             <iframe class="embed" title="" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
                             <div class="overlay"><slot name="processing"><span class="spinner"></span><span class="status"></span></slot></div>
                         </div>
                         <slot name="media" class="media"></slot>
+                        <div class="poster-tools" hidden></div>
                         <slot name="remove"><button type="button" class="remove">${icons.close}</button></slot>
                     </div>
                     <slot name="progress" class="progress-slot">
@@ -478,6 +481,7 @@ export class ChunkifyVideoField extends ElementBase {
 
     /** Loads the player once the video is ready, unless the page turned it off. */
     private showPlayer() {
+        if (this.root.hasAttribute('data-editing-poster')) return;
         const embed = this.$<HTMLIFrameElement>('.embed');
         const url = this.previewing ? this.getAttribute('preview-player') ?? '' : this.embedUrl;
         if (this.player === 'off' || !url) { embed.removeAttribute('src'); return; }
@@ -528,6 +532,22 @@ export class ChunkifyVideoField extends ElementBase {
         const disabled = this.isDisabled;
         this.input.name = this.name;
         this.input.disabled = disabled;
+        const tools = this.$('.poster-tools');
+        tools.hidden = disabled || !tools.childElementCount || !['processing', 'ready'].includes(this._state) || this.root.dataset.preview !== 'video';
+        // A cross-origin embed cannot tell the picker which frame is visible.
+        // Leave the local file seekable for as long as this upload can set a poster.
+        const editing = !tools.hidden;
+        if (editing !== this.root.hasAttribute('data-editing-poster')) {
+            this.root.toggleAttribute('data-editing-poster', editing);
+            const preview = this.$<HTMLVideoElement>('.preview');
+            preview.controls = editing;
+            preview.tabIndex = editing ? 0 : -1;
+            if (editing) this.$('.embed').removeAttribute('src');
+            else {
+                preview.pause?.();
+                if (this._state === 'ready' && this.isConnected && this.assetId) this.showPlayer();
+            }
+        }
         for (const button of this.shadowRoot!.querySelectorAll('button')) button.disabled = disabled;
         this.root.dataset.state = this._state;
         this.root.toggleAttribute('data-player-off', this.player === 'off');
@@ -631,6 +651,7 @@ export class ChunkifyVideoField extends ElementBase {
         this.session = undefined;
         this.metadata = undefined;
         if (!this.initialized) return;
+        this.clearPoster();
         this.setFile();
         this.resetUploader();
         const preview = this.$<HTMLVideoElement>('.preview');
@@ -712,6 +733,62 @@ export class ChunkifyVideoField extends ElementBase {
         this.dispatchEvent(new CustomEvent('upload-progress', { detail: { progress: percent } }));
     }
 
+    private clearPoster() {
+        clearTimeout(this.posterTimer);
+        const tools = this.$('.poster-tools');
+        tools.replaceChildren();
+        tools.hidden = true;
+        if (this.root.hasAttribute('data-editing-poster')) this.sync();
+    }
+
+    // Only upload completion can authorize an edit. A restored form value
+    // or an Asset ID alone must never expose an editor.
+    private async mountPosterPicker(detail: UploadSuccessDetail) {
+        const session = (detail.data as { poster_session?: { expires_at: string; replacement_url: string; status_url: string } } | undefined)?.poster_session;
+        if (!session?.replacement_url || !session.status_url || !this.previewUrl) return;
+        const expires = Date.parse(session.expires_at);
+        if (!Number.isFinite(expires) || expires <= Date.now()) return;
+
+        const file = this.fileInfo;
+        const tools = this.$('.poster-tools');
+        if (!customElements.get('chunkify-poster-picker')) {
+            // Load editing code only for eligible uploads, from the trusted origin.
+            const url = DEFAULT_ORIGIN + '/assets/js/poster-picker/index.js?v=2';
+            try {
+                await import(/* webpackIgnore: true */ /* @vite-ignore */ url);
+            } catch {
+                if (this.fileInfo === file) this.announce('Could not load poster selection.');
+                return;
+            }
+        }
+        if (!this.isConnected || this.fileInfo !== file || this.assetId !== detail.data?.asset_id || expires <= Date.now()) return;
+        const picker = document.createElement('chunkify-poster-picker') as HTMLElement & { session: typeof session };
+        picker.setAttribute('for', 'poster-preview');
+        picker.setAttribute('exportparts', 'trigger:poster-trigger,saving:poster-saving,saved:poster-saved');
+        picker.session = session;
+        for (const name of ['trigger', 'saving', 'saved']) {
+            if (!this.querySelector(`:scope > [slot="poster-${name}"]`)) continue;
+            const slot = document.createElement('slot');
+            slot.name = 'poster-' + name;
+            slot.slot = name;
+            picker.append(slot);
+        }
+        picker.addEventListener('poster-ready', event => {
+            if (!picker.isConnected || this.assetId !== detail.data?.asset_id) return;
+            const url = (event as CustomEvent).detail?.poster_url;
+            if (url && this.fileInfo) {
+                this.setFile({ ...this.fileInfo, posterUrl: url });
+                this.$<HTMLVideoElement>('.preview').poster = url;
+            }
+            // Let the picker show its checkmark before switching back to the embed.
+            clearTimeout(this.posterTimer);
+            this.posterTimer = setTimeout(() => this.clearPoster(), 1000);
+        });
+        tools.replaceChildren(picker);
+        this.posterTimer = setTimeout(() => this.clearPoster(), expires - Date.now());
+        this.sync();
+    }
+
     private onSuccess(detail: UploadSuccessDetail) {
         const assetId = detail.data?.asset_id;
         if (!assetId) {
@@ -721,6 +798,7 @@ export class ChunkifyVideoField extends ElementBase {
         this.assetId = assetId;
         this.writeValue(true);
         if (this.config?.review) { this.setMessage(this._labels.review); this.setState('review'); return; }
+        void this.mountPosterPicker(detail);
         this.setMessage(this._labels.processing);
         this.setState('processing');
         this.schedulePoll(1000);
@@ -762,6 +840,7 @@ export class ChunkifyVideoField extends ElementBase {
         } else if (status === 'unavailable' && this.session) {
             // The video uploaded here was rejected or failed, so the form must not submit it.
             this.assetId = '';
+            this.clearPoster();
             this.writeValue(true);
             this.resetUploader();
             this.onError({ error: this._labels.processingFailed, status: -1 });
