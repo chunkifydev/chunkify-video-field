@@ -43,8 +43,8 @@ The form receives `video=ast_…`. Show the video anywhere with:
 
 By default, Chunkify chooses the image viewers see before playback. To let visitors pick a frame from their own video, change the upload link settings in the Chunkify dashboard.
 
-1. Open **Upload links** and select the link your form uses.
-2. Click **Settings**. Under **Poster selection**, choose **Video frame only**.
+1. Open **Video streaming → Upload links** and select the link your form uses.
+2. Click **Settings** and turn on **Allow poster selection**.
 3. Click **Save changes**. This applies to new uploads through that link.
 
 ### Built-in camera button
