@@ -28,9 +28,9 @@ The form receives `video=ast_…`. Show the video anywhere with:
 | --- | --- | --- | --- |
 | `empty` | Add video button and drop zone | empty | blocked when `required` |
 | `uploading` | First frame of the local file, progress bar, remove | empty | blocked |
-| `processing` | The same frame with a spinner | Asset ID | allowed |
+| `processing` | First frame with a spinner, or a video preview for [poster selection](#poster-selection) | Asset ID | allowed |
 | `review` | The same frame, "Awaiting review" | Asset ID | allowed |
-| `ready` | Embed player | Asset ID | allowed |
+| `ready` | Embed player, or the local preview while poster selection is available | Asset ID | allowed |
 | `error` | Message, Retry when it can help, remove | empty | blocked |
 | `unavailable` | A saved video that can no longer play | unchanged | allowed |
 
@@ -41,17 +41,43 @@ The form receives `video=ast_…`. Show the video anywhere with:
 
 ## Poster selection
 
-Enable **Video frame only** on the Upload Link. When an upload returns a valid poster session, Video Field loads the picker from `https://chunkify.dev`. The local video stays seekable during processing and after playback becomes ready. Seek to a frame and click the camera once to save it. A spinner appears during the save, followed by a white check for one second. The camera disappears after one successful change, after an hour, or when the field is removed or reloaded. Videos held for review and saved Asset IDs have no picker.
+By default, Chunkify chooses the image viewers see before playback. To let visitors pick a frame from their own video, change the upload link settings in the Chunkify dashboard.
+
+1. Open **Upload links** and select the link your form uses.
+2. Click **Settings**. Under **Poster selection**, choose **Video frame only**.
+3. Click **Save changes**. This applies to new uploads through that link.
+
+### Built-in camera button
+
+Use the same field as before with your upload link URL. The camera appears automatically, with no extra attributes or JavaScript.
 
 ```html
-<chunkify-video-field name="video" upload-link="YOUR_UPLOAD_LINK">
-  <button type="button" slot="poster-trigger">Use as poster</button>
+<chunkify-video-field
+  name="video"
+  upload-link="https://chunkify.dev/upload/ulk_…"
+></chunkify-video-field>
+```
+
+Once the upload finishes, visitors can scrub through the preview and click the camera to save the current frame. The camera turns into a spinner, then a white checkmark, then disappears. Choosing a poster is optional and leaves the form value unchanged.
+
+Visitors can save one poster during processing or after the video is ready, for up to an hour on the same page. The camera is unavailable after a reload, for videos held for review, or when the browser can't play the local file.
+
+### Custom button and feedback
+
+Use the same upload link and replace any of the three controls with your own HTML. Each omitted slot keeps its built-in appearance.
+
+```html
+<chunkify-video-field
+  name="video"
+  upload-link="https://chunkify.dev/upload/ulk_…"
+>
+  <button type="button" slot="poster-trigger">Use this frame as the cover</button>
   <span slot="poster-saving">Saving cover…</span>
   <span slot="poster-saved">Cover saved</span>
 </chunkify-video-field>
 ```
 
-All three slots are optional. Style the defaults with `::part(poster-trigger)`, `::part(poster-saving)` and `::part(poster-saved)`. Listen for `poster-ready` to update other parts of the form. The form value remains the video ID.
+To style the built-in controls with CSS, use `::part(poster-trigger)`, `::part(poster-saving)` and `::part(poster-saved)`.
 
 ## Attributes
 
@@ -104,6 +130,7 @@ The `labels` property sets several at once from JavaScript and wins over the att
 | `upload-progress` | `{ progress }` | Upload progress, from 0 to 100. |
 | `upload-error` | `{ error, status }` | The upload failed. |
 | `filechange` | `{ file }` | The chosen file's details changed: a file was chosen, its poster is ready, or it was removed. |
+| `poster-ready` | `{ poster_url }` | Chunkify saved the selected frame. The URL is included when available. |
 
 Events are how your code reacts to the field: listen with `addEventListener`, or with the `on…` props in React.
 
@@ -160,6 +187,9 @@ The slots:
 | `remove` | The button that removes the video. | Clicking it removes the video. Placed at the top right of the preview unless your CSS moves it. |
 | `retry` | The button shown when an upload can be retried. | Clicking it retries the upload. |
 | `processing` | The spinner and text over the preview while the video is processed. | |
+| `poster-trigger` | The camera button. | Saves the current frame. See [Poster selection](#poster-selection). |
+| `poster-saving` | The spinner while the poster is being saved. | |
+| `poster-saved` | The checkmark after the poster is saved. | Shown for one second. |
 
 Use native elements such as `<button>`, so they keep their keyboard and accessibility support.
 
@@ -248,11 +278,13 @@ The field talks to these endpoints. All are public and called without credential
 | --- | --- |
 | `GET {upload-link}/config` | The link's public settings: `accept`, `max_file_size_bytes`, `max_duration_seconds`, `review` and `turnstile_site_key`. |
 | `POST {upload-link}/sessions` | Creates an Upload session from `filename`, `content_type`, `file_size_bytes` and, when the link uses Turnstile, `turnstile_token`. Returns the session `@chunkify/uploader` consumes. |
-| `POST {completion_url}` | Completes the upload and returns the `asset_id`. Sent by `@chunkify/uploader`. |
+| `POST {completion_url}` | Completes the upload and returns the `asset_id` and an optional `poster_session`. Sent by `@chunkify/uploader`. |
 | `DELETE {completion_url}` | Deletes the upload and the Asset it created, when the video is removed. |
 | `GET {origin}/embed/{asset_id}/status` | Returns `processing`, `playable` or `unavailable`. The field polls it to swap in the player. |
 
 The transfer itself (single PUT or multipart, retries and completion) is done by [`@chunkify/uploader`](https://github.com/chunkifydev/chunkify-uploader), which the field bundles.
+
+When an upload includes a poster session, the field loads the picker from `https://chunkify.dev`. The picker uses the session's signed URLs to save the frame and check its status automatically.
 
 ## Development
 
