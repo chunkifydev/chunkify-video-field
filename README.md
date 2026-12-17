@@ -39,6 +39,20 @@ The form receives `video=ast_…`. Show the video anywhere with:
 - Removing a video uploaded in the field also deletes it from Chunkify. A saved value is only cleared.
 - When the browser cannot decode the file, the field shows the file name and size instead of a frame.
 
+## Poster selection
+
+Enable **Video frame only** on the Upload Link. When an upload returns a valid poster session, Video Field loads the picker from `https://chunkify.dev`. The local video stays seekable during processing and after playback becomes ready. Seek to a frame and click the camera once to save it. A spinner appears during the save, followed by a white check for one second. The camera disappears after one successful change, after an hour, or when the field is removed or reloaded. Videos held for review and saved Asset IDs have no picker.
+
+```html
+<chunkify-video-field name="video" upload-link="YOUR_UPLOAD_LINK">
+  <button type="button" slot="poster-trigger">Use as poster</button>
+  <span slot="poster-saving">Saving cover…</span>
+  <span slot="poster-saved">Cover saved</span>
+</chunkify-video-field>
+```
+
+All three slots are optional. Style the defaults with `::part(poster-trigger)`, `::part(poster-saving)` and `::part(poster-saved)`. Listen for `poster-ready` to update other parts of the form. The form value remains the video ID.
+
 ## Attributes
 
 | Attribute | Description |
