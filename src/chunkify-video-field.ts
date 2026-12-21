@@ -513,7 +513,7 @@ export class ChunkifyVideoField extends ElementBase {
         for (const helper of this.querySelectorAll('chunkify-video-field-message')) helper.textContent = text;
     }
 
-    /** Tells assistive technology about a change that sighted visitors see. */
+    /** Tells assistive technology about a change that sighted users see. */
     private announce(text: string) { this.$('.live').textContent = text; }
 
     /** The hidden input lives in the page's own DOM so form libraries that read inputs directly collect it. */
@@ -598,7 +598,7 @@ export class ChunkifyVideoField extends ElementBase {
         return this.shadowRoot!.activeElement ?? (active && this.contains(active) ? active : null);
     }
 
-    /** Focus follows the visitor to the step's main control, rather than being lost with a hidden or removed element. */
+    /** Focus follows the user to the step's main control, rather than being lost with a hidden or removed element. */
     private keepFocus(focused: Element | null) {
         if (!(focused instanceof HTMLElement) || (focused.isConnected && focused.getClientRects().length > 0)) return;
         if (this._state === 'empty') this.control('trigger', '.zone').focus();
