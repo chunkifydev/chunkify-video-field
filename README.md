@@ -3,7 +3,7 @@
 `<chunkify-video-field>` is the `<input type="video">` that HTML never had: a video upload field for HTML and React forms. It uploads the selected video to Chunkify, shows it in the embed player, and submits its Asset ID with the rest of the form. It needs an upload link from the Chunkify dashboard and no server code.
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/@chunkify/video-field@0.1.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/@chunkify/video-field@0.2.0"></script>
 
 <form action="/posts" method="post">
   <input name="title">
@@ -41,7 +41,7 @@ The form receives `video=ast_…`. Show the video anywhere with:
 
 ## Poster selection
 
-By default, Chunkify chooses the image viewers see before playback. To let visitors pick a frame from their own video, change the upload link settings in the Chunkify dashboard.
+By default, Chunkify chooses the image viewers see before playback. To let your users pick a frame from their own video, change the upload link settings in the Chunkify dashboard.
 
 1. Open **Video streaming → Upload links** and select the link your form uses.
 2. Click **Settings** and turn on **Allow poster selection**.
@@ -58,9 +58,9 @@ Use the same field as before with your upload link URL. The camera appears autom
 ></chunkify-video-field>
 ```
 
-Once the upload finishes, visitors can scrub through the preview and click the camera to save the current frame. The camera turns into a spinner, then a white checkmark, then disappears. Choosing a poster is optional and leaves the form value unchanged.
+Once the upload finishes, your users can scrub through the preview and click the camera to save the current frame. The camera turns into a spinner, then a white checkmark, then disappears. Choosing a poster is optional and leaves the form value unchanged.
 
-Visitors can save one poster during processing or after the video is ready, for up to an hour on the same page. The camera is unavailable after a reload, for videos held for review, or when the browser can't play the local file.
+Your users can save one poster during processing or after the video is ready, for up to an hour on the same page. The camera is unavailable after a reload, for videos held for review, or when the browser can't play the local file.
 
 ### Custom button and feedback
 
@@ -247,13 +247,13 @@ To draw that frame yourself, put your own element in the `media` slot. It replac
 </chunkify-video-field>
 ```
 
-The poster and the file's duration come from the visitor's browser. Safari on iPhone and iPad gives neither, and no browser reads every format, so put a fallback inside the poster element, such as an icon. The built-in frame does the same by itself: without a first frame it shows the file as a row, with its name and size. A saved `value` has no file, so its poster and file name are empty. On a page that edits an earlier submission, show the saved video with an [embed](https://chunkify.dev/docs/integration/embed) and leave the field empty: a new upload gives your form the Asset ID that replaces the old one.
+The poster and the file's duration come from your user's browser. Safari on iPhone and iPad gives neither, and no browser reads every format, so put a fallback inside the poster element, such as an icon. The built-in frame does the same by itself: without a first frame it shows the file as a row, with its name and size. A saved `value` has no file, so its poster and file name are empty. On a page that edits an earlier submission, show the saved video with an [embed](https://chunkify.dev/docs/integration/embed) and leave the field empty: a new upload gives your form the Asset ID that replaces the old one.
 
 From JavaScript, `field.file` returns the same details: `{ name, size, type, duration, posterUrl }`, or `null`. Listen to `filechange` to follow them. In React, use the `player` and `onFileChange` props.
 
 ### Accessibility
 
-The field is one tab stop per step and moves focus with the visitor: to the remove button when the drop area gives way to the preview, and back to the drop area when the video is removed. Each step is announced to screen readers, and the built-in progress bar reports its value. If you replace elements, use native ones such as `<button>` so they stay reachable from the keyboard.
+The field is one tab stop per step and moves focus with your user: to the remove button when the drop area gives way to the preview, and back to the drop area when the video is removed. Each step is announced to screen readers, and the built-in progress bar reports its value. If you replace elements, use native ones such as `<button>` so they stay reachable from the keyboard.
 
 ## React
 
