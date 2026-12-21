@@ -558,7 +558,12 @@ test('without the player the still returns to the first frame unless a frame was
     h.server.completion.poster_session.expires_at = new Date(Date.now() + 5000).toISOString();
     ({ preview, picker } = await editPoster(h));
     preview.currentTime = 20;
+    picker.dispatchEvent(new h.window.CustomEvent('poster-select', { detail: { time_seconds: 20 } }));
+    // The user keeps seeking while the poster saves.
+    preview.currentTime = 35;
     picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: 'https://cdn.test/new.jpg' } }));
+    assert.equal(preview.currentTime, 20);
+    preview.currentTime = 40;
     await h.tick(1000);
     assert.ok(!h.$('chunkify-poster-picker'), 'poster selection ended');
     assert.equal(preview.currentTime, 20);

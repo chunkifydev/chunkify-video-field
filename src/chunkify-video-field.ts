@@ -744,8 +744,8 @@ export class ChunkifyVideoField extends ElementBase {
         this.dispatchEvent(new CustomEvent('upload-progress', { detail: { progress: percent } }));
     }
 
-    /** Ends frame selection. After a save the paused frame is the new poster; otherwise the still returns to the first frame. */
-    private clearPoster(saved = false) {
+    /** Ends frame selection. After a save the still shows the saved frame; otherwise it returns to the first frame. */
+    private clearPoster(saved?: number) {
         clearTimeout(this.posterTimer);
         const tools = this.$('.poster-tools');
         if (!tools.childElementCount) return;
@@ -754,8 +754,14 @@ export class ChunkifyVideoField extends ElementBase {
         tools.hidden = true;
         if (this.root.hasAttribute('data-editing-poster')) this.sync();
         const preview = this.$<HTMLVideoElement>('.preview');
-        if (!saved && preview.currentTime > FIRST_FRAME) preview.currentTime = FIRST_FRAME;
+        if (saved !== undefined) this.showFrame(saved);
+        else if (preview.currentTime > FIRST_FRAME) preview.currentTime = FIRST_FRAME;
         this.keepFocus(focused);
+    }
+
+    private showFrame(time: number) {
+        const preview = this.$<HTMLVideoElement>('.preview');
+        if (preview.currentTime !== time) preview.currentTime = time;
     }
 
     // Only upload completion can authorize an edit. A restored form value
@@ -790,15 +796,24 @@ export class ChunkifyVideoField extends ElementBase {
             slot.slot = name;
             picker.append(slot);
         }
+        // The video stays seekable while the poster saves, so keep the frame the user chose.
+        let selected: number | undefined;
+        picker.addEventListener('poster-select', event => {
+            const time = (event as CustomEvent).detail?.time_seconds;
+            if (typeof time === 'number' && Number.isFinite(time)) selected = time;
+        });
         picker.addEventListener('poster-ready', event => {
             // The field announces the save itself, whatever the picker's event options.
             event.stopPropagation();
             if (!picker.isConnected || this.assetId !== detail.data?.asset_id) return;
             const url: string | undefined = (event as CustomEvent).detail?.poster_url;
             // Let the picker show its checkmark before switching back to the embed.
+            const preview = this.$<HTMLVideoElement>('.preview');
+            const frame = selected ?? preview.currentTime;
+            this.showFrame(frame);
             clearTimeout(this.posterTimer);
-            this.posterTimer = setTimeout(() => this.clearPoster(true), 1000);
-            if (url) this.$<HTMLVideoElement>('.preview').poster = url;
+            this.posterTimer = setTimeout(() => this.clearPoster(frame), 1000);
+            if (url) preview.poster = url;
             // Page listeners run from here and may reset the field or replace its video.
             if (url && this.fileInfo) this.setFile({ ...this.fileInfo, posterUrl: url });
             if (picker.isConnected) this.dispatchEvent(new CustomEvent('poster-ready', { detail: { poster_url: url } }));
