@@ -26,6 +26,8 @@ export interface ChunkifyVideoFieldProps {
     onUploadError?: (error: { error: string; status: number }) => void;
     /** Called when the chosen file's details change: a file is chosen, its poster is ready, or it is removed. */
     onFileChange?: (file: VideoFieldFile | null) => void;
+    /** Called when Chunkify saved the frame chosen as the poster. The URL is included when available. */
+    onPosterReady?: (detail: { poster_url?: string }) => void;
 
     className?: string;
     style?: CSSProperties;
@@ -49,6 +51,7 @@ export const ChunkifyVideoField = forwardRef<VideoFieldElement, ChunkifyVideoFie
             ['upload-progress', event => handlers.current.onUploadProgress?.((event as CustomEvent).detail.progress)],
             ['upload-error', event => handlers.current.onUploadError?.((event as CustomEvent).detail)],
             ['filechange', event => handlers.current.onFileChange?.((event as CustomEvent).detail.file)],
+            ['poster-ready', event => handlers.current.onPosterReady?.((event as CustomEvent).detail)],
         ];
         for (const [type, listener] of listeners) field.addEventListener(type, listener);
         return () => { for (const [type, listener] of listeners) field.removeEventListener(type, listener); };

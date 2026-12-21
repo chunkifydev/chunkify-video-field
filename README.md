@@ -268,7 +268,7 @@ import { ChunkifyVideoField } from '@chunkify/video-field/react';
 />
 ```
 
-Props: `uploadLink`, `name`, `value`, `valueFormat`, `required`, `disabled`, `labels`, `onChange`, `onStateChange`, `onUploadProgress`, `onUploadError`, `className`, `style`, `id` and `children`. A ref gives the underlying element.
+Props: `uploadLink`, `name`, `value`, `valueFormat`, `required`, `disabled`, `labels`, `onChange`, `onStateChange`, `onUploadProgress`, `onUploadError`, `onFileChange`, `onPosterReady`, `className`, `style`, `id` and `children`. A ref gives the underlying element.
 
 ## Upload link endpoints
 

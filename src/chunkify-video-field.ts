@@ -80,6 +80,8 @@ const previewStates: VideoFieldState[] = ['empty', 'uploading', 'processing', 'r
 
 const DEFAULT_ORIGIN = 'https://chunkify.dev';
 const ASSET_ID = /ast_[A-Za-z0-9]+/;
+/** Seconds into the local file where its still image is taken: a frame most browsers can decode without playing. */
+const FIRST_FRAME = 0.001;
 const VIDEO_EXTENSIONS = /\.(mp4|m4v|mov|webm|mkv|avi|wmv|flv|mpg|mpeg|ts|mts|m2ts|3gp|ogv|mxf)$/i;
 const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
@@ -590,10 +592,24 @@ export class ChunkifyVideoField extends ElementBase {
         this.control('remove', '.remove').focus();
     };
 
+    /** The field's element that has focus, if any: in its shadow tree, or one of the page's own elements inside it. */
+    private focusedElement() {
+        const active = document.activeElement;
+        return this.shadowRoot!.activeElement ?? (active && this.contains(active) ? active : null);
+    }
+
+    /** Focus follows the visitor to the step's main control, rather than being lost with a hidden or removed element. */
+    private keepFocus(focused: Element | null) {
+        if (!(focused instanceof HTMLElement) || (focused.isConnected && focused.getClientRects().length > 0)) return;
+        if (this._state === 'empty') this.control('trigger', '.zone').focus();
+        else if (this._state === 'error' && this.root.hasAttribute('data-retryable')) this.control('retry', '.retry').focus();
+        else this.control('remove', '.remove').focus();
+    }
+
     private setState(state: VideoFieldState) {
         const changed = state !== this._state, previous = this._state;
         // The element that had focus may be about to disappear with the step it belongs to.
-        const focused = changed && this.matches(':focus-within') ? this.shadowRoot!.activeElement ?? document.activeElement : null;
+        const focused = changed ? this.focusedElement() : null;
         this._state = state;
         this.sync();
         if (!changed) return;
@@ -602,12 +618,7 @@ export class ChunkifyVideoField extends ElementBase {
             error: this._message, unavailable: this._labels.unavailable, empty: previous === 'empty' ? '' : this._labels.removed,
         };
         this.announce(texts[state] ?? '');
-        // Focus follows the visitor to the step's main control, rather than being lost with the hidden element.
-        if (focused instanceof HTMLElement && focused.getClientRects().length === 0) {
-            if (state === 'empty') this.control('trigger', '.zone').focus();
-            else if (state === 'error' && this.root.hasAttribute('data-retryable')) this.control('retry', '.retry').focus();
-            else this.control('remove', '.remove').focus();
-        }
+        this.keepFocus(focused);
         this.dispatchEvent(new CustomEvent('statechange', { detail: { state } }));
     }
 
@@ -707,7 +718,7 @@ export class ChunkifyVideoField extends ElementBase {
             preview.addEventListener('loadedmetadata', loaded);
             preview.addEventListener('error', failed);
         });
-        preview.src = `${this.previewUrl}#t=0.001`;
+        preview.src = `${this.previewUrl}#t=${FIRST_FRAME}`;
         // Some browsers never give a frame: Safari on iOS, or any browser for a format it cannot decode.
         // The file then shows as a compact row instead of an empty frame.
         clearTimeout(this.frameTimer);
@@ -733,12 +744,18 @@ export class ChunkifyVideoField extends ElementBase {
         this.dispatchEvent(new CustomEvent('upload-progress', { detail: { progress: percent } }));
     }
 
-    private clearPoster() {
+    /** Ends frame selection. After a save the paused frame is the new poster; otherwise the still returns to the first frame. */
+    private clearPoster(saved = false) {
         clearTimeout(this.posterTimer);
         const tools = this.$('.poster-tools');
+        if (!tools.childElementCount) return;
+        const focused = this.focusedElement();
         tools.replaceChildren();
         tools.hidden = true;
         if (this.root.hasAttribute('data-editing-poster')) this.sync();
+        const preview = this.$<HTMLVideoElement>('.preview');
+        if (!saved && preview.currentTime > FIRST_FRAME) preview.currentTime = FIRST_FRAME;
+        this.keepFocus(focused);
     }
 
     // Only upload completion can authorize an edit. A restored form value
@@ -774,15 +791,17 @@ export class ChunkifyVideoField extends ElementBase {
             picker.append(slot);
         }
         picker.addEventListener('poster-ready', event => {
+            // The field announces the save itself, whatever the picker's event options.
+            event.stopPropagation();
             if (!picker.isConnected || this.assetId !== detail.data?.asset_id) return;
-            const url = (event as CustomEvent).detail?.poster_url;
-            if (url && this.fileInfo) {
-                this.setFile({ ...this.fileInfo, posterUrl: url });
-                this.$<HTMLVideoElement>('.preview').poster = url;
-            }
+            const url: string | undefined = (event as CustomEvent).detail?.poster_url;
             // Let the picker show its checkmark before switching back to the embed.
             clearTimeout(this.posterTimer);
-            this.posterTimer = setTimeout(() => this.clearPoster(), 1000);
+            this.posterTimer = setTimeout(() => this.clearPoster(true), 1000);
+            if (url) this.$<HTMLVideoElement>('.preview').poster = url;
+            // Page listeners run from here and may reset the field or replace its video.
+            if (url && this.fileInfo) this.setFile({ ...this.fileInfo, posterUrl: url });
+            if (picker.isConnected) this.dispatchEvent(new CustomEvent('poster-ready', { detail: { poster_url: url } }));
         });
         tools.replaceChildren(picker);
         this.posterTimer = setTimeout(() => this.clearPoster(), expires - Date.now());
