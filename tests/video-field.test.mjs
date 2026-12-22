@@ -428,3 +428,199 @@ test('a file the browser gives no frame of shows as a row, until the player take
     click(h, h.$('.remove'));
     assert.equal(h.$('.root').hasAttribute('data-row'), false);
 });
+
+function authorizePoster(h, lifetime = 3600000) {
+    h.server.completion.poster_session = {
+        id: 'pss_frame', width: 720, height: 1280, expires_at: new Date(Date.now() + lifetime).toISOString(),
+        replacement_url: 'private', status_url: 'signed-status',
+    };
+    if (!h.window.customElements.get('chunkify-poster-picker')) h.window.customElements.define('chunkify-poster-picker', class extends h.window.HTMLElement {});
+}
+
+test('authorized uploads expose a seekable video with custom poster controls during processing and playback', async t => {
+    const h = setup(t);
+    await flush();
+    h.choose(); await flush();
+    assert.equal(h.$('chunkify-poster-picker'), null);
+    h.$('.remove').click(); await flush();
+    authorizePoster(h);
+    for (const name of ['poster-trigger', 'poster-saving', 'poster-saved']) {
+        const custom = h.window.document.createElement('span');
+        custom.slot = name;
+        h.field.append(custom);
+    }
+    h.choose(); await flush();
+    assert.equal(h.field.state, 'processing');
+    const preview = h.$('.preview');
+    Object.defineProperties(preview, { videoWidth: { value: 1280 }, videoHeight: { value: 720 } });
+    preview.dispatchEvent(new h.window.Event('loadedmetadata'));
+    assert.equal(h.$('.poster-tools').hidden, false);
+    assert.equal(preview.controls, true);
+    const picker = h.$('chunkify-poster-picker');
+    assert.ok(picker);
+    assert.equal(picker.getAttribute('for'), h.$('.preview').id);
+    assert.equal(picker.session.id, 'pss_frame');
+    assert.equal(h.$('.preview').controls, true);
+    assert.equal(picker.querySelector('[slot="trigger"]').name, 'poster-trigger');
+    assert.equal(picker.querySelector('[slot="saving"]').name, 'poster-saving');
+    assert.equal(picker.querySelector('[slot="saved"]').name, 'poster-saved');
+    assert.ok(!h.field.shadowRoot.innerHTML.includes('private'));
+    h.server.statuses.push('playable');
+    await h.tick(1000);
+    assert.equal(h.field.state, 'ready');
+    assert.equal(h.$('chunkify-poster-picker'), picker);
+    assert.equal(h.$('.embed').getAttribute('src'), null);
+    picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: 'https://cdn.test/new.jpg' } }));
+    assert.equal(h.field.file.posterUrl, 'https://cdn.test/new.jpg');
+    assert.equal(h.$('chunkify-poster-picker'), picker);
+    await h.tick(1000);
+    assert.equal(h.$('chunkify-poster-picker'), null);
+    assert.equal(h.$('.preview').controls, false);
+    assert.ok(h.$('.embed').getAttribute('src'));
+    assert.equal(h.input().value, 'ast_new');
+});
+
+test('poster selection disappears at expiry and on reset', async t => {
+    const h = setup(t);
+    await flush();
+    authorizePoster(h, 500);
+    h.choose(); await flush();
+    assert.ok(h.$('chunkify-poster-picker'));
+    await h.tick(500);
+    assert.equal(h.$('chunkify-poster-picker'), null);
+    h.$('.remove').click(); await flush();
+    h.server.completion.poster_session.expires_at = new Date(Date.now() + 2000).toISOString();
+    h.choose(); await flush();
+    assert.ok(h.$('chunkify-poster-picker'));
+    h.$('.remove').click(); await flush();
+    assert.equal(h.$('chunkify-poster-picker'), null);
+    h.field.value = 'ast_saved';
+    assert.equal(h.$('chunkify-poster-picker'), null);
+});
+
+async function editPoster(h, lifetime) {
+    authorizePoster(h, lifetime);
+    h.choose(); await flush();
+    const preview = h.$('.preview');
+    Object.defineProperties(preview, { videoWidth: { value: 1280 }, videoHeight: { value: 720 } });
+    preview.dispatchEvent(new h.window.Event('loadedmetadata'));
+    const picker = h.$('chunkify-poster-picker');
+    assert.ok(picker);
+    return { preview, picker };
+}
+
+test('the field announces a saved poster once, whatever the picker event options', async t => {
+    const h = setup(t);
+    await flush();
+    const { picker } = await editPoster(h);
+    const saved = [];
+    h.field.addEventListener('poster-ready', event => saved.push(event.detail.poster_url));
+    // An event that stays inside the field's shadow tree still reaches the page.
+    picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: 'https://cdn.test/one.jpg' } }));
+    assert.deepEqual(saved, ['https://cdn.test/one.jpg']);
+    // One that crosses it is not announced twice.
+    picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: 'https://cdn.test/two.jpg' }, bubbles: true, composed: true }));
+    assert.deepEqual(saved, ['https://cdn.test/one.jpg', 'https://cdn.test/two.jpg']);
+});
+
+test('the camera stays after a save, and the last saved frame is kept once selection ends', async t => {
+    const h = setup(t, { attrs: { player: 'off' } });
+    await flush();
+    const { preview, picker } = await editPoster(h, 5000);
+    const saved = [];
+    h.field.addEventListener('poster-ready', event => saved.push({ ...event.detail }));
+    const save = (time, name, remaining) => {
+        preview.currentTime = time;
+        picker.dispatchEvent(new h.window.CustomEvent('poster-select', { detail: { time_seconds: time } }));
+        // The user looks for another frame while the poster saves.
+        preview.currentTime = time + 5;
+        picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: `https://cdn.test/${name}.jpg`, replacements_remaining: remaining } }));
+        assert.equal(preview.currentTime, time + 5, 'the video stays where the user is looking');
+        assert.equal(h.field.file.posterUrl, `https://cdn.test/${name}.jpg`);
+    };
+    save(10, 'one', 9);
+    await h.tick(1000);
+    assert.ok(h.$('chunkify-poster-picker') === picker, 'the camera stays');
+    assert.equal(preview.controls, true);
+    save(20, 'two', 8);
+    await h.tick(4000);
+    assert.equal(h.$('chunkify-poster-picker'), null);
+    assert.equal(preview.currentTime, 20);
+    assert.deepEqual(saved, [{ poster_url: 'https://cdn.test/one.jpg' }, { poster_url: 'https://cdn.test/two.jpg' }]);
+});
+
+test('focus moves to the field when poster selection ends', async t => {
+    const h = setup(t);
+    await flush();
+    let { picker } = await editPoster(h, 2000);
+    picker.tabIndex = 0;
+    picker.focus();
+    picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: 'https://cdn.test/new.jpg' } }));
+    await h.tick(1000);
+    assert.ok(!h.$('chunkify-poster-picker'), 'poster selection ended');
+    assert.ok(h.field.shadowRoot.activeElement === h.$('.remove'), 'focus is on Remove');
+
+    h.$('.remove').click(); await flush();
+    h.server.completion.poster_session.expires_at = new Date(Date.now() + 500).toISOString();
+    h.choose(); await flush();
+    picker = h.$('chunkify-poster-picker');
+    picker.tabIndex = 0;
+    picker.focus();
+    await h.tick(500);
+    assert.ok(!h.$('chunkify-poster-picker'), 'poster selection ended');
+    assert.ok(h.field.shadowRoot.activeElement === h.$('.remove'), 'focus is on Remove');
+});
+
+test('without the player the still returns to the first frame unless a frame was saved', async t => {
+    const h = setup(t, { attrs: { player: 'off' } });
+    await flush();
+    let { preview, picker } = await editPoster(h, 500);
+    preview.currentTime = 20;
+    await h.tick(500);
+    assert.ok(!h.$('chunkify-poster-picker'), 'poster selection ended');
+    assert.equal(preview.currentTime, 0.001);
+
+    h.$('.remove').click(); await flush();
+    h.server.completion.poster_session.expires_at = new Date(Date.now() + 5000).toISOString();
+    ({ preview, picker } = await editPoster(h));
+    preview.currentTime = 20;
+    picker.dispatchEvent(new h.window.CustomEvent('poster-select', { detail: { time_seconds: 20 } }));
+    // The user keeps seeking while the poster saves.
+    preview.currentTime = 35;
+    picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: 'https://cdn.test/new.jpg' } }));
+    assert.equal(preview.currentTime, 20);
+    preview.currentTime = 40;
+    await h.tick(1000);
+    assert.ok(!h.$('chunkify-poster-picker'), 'poster selection ended');
+    assert.equal(preview.currentTime, 20);
+});
+
+test('a page that resets the field when the poster changes gets a clean field', async t => {
+    const h = setup(t);
+    await flush();
+    const { preview, picker } = await editPoster(h);
+    const saved = [];
+    h.field.addEventListener('poster-ready', () => saved.push('poster-ready'));
+    h.field.addEventListener('filechange', () => { if (h.field.file?.posterUrl === 'https://cdn.test/new.jpg') h.$('.remove').click(); }, { once: true });
+    picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: 'https://cdn.test/new.jpg' } }));
+    await flush();
+    assert.equal(h.field.state, 'empty');
+    assert.equal(preview.getAttribute('poster'), null);
+    assert.deepEqual(saved, []);
+
+    h.server.completion.poster_session.expires_at = new Date(Date.now() + 5000).toISOString();
+    h.choose(); await flush();
+    const next = h.$('chunkify-poster-picker');
+    assert.ok(next);
+    await h.tick(1000);
+    assert.ok(h.$('chunkify-poster-picker') === next, 'the earlier save does not end the next selection');
+});
+
+test('review does not expose a frame selector', async t => {
+    const h = setup(t, { config: { review: true } });
+    await flush();
+    authorizePoster(h);
+    h.choose(); await flush();
+    assert.equal(h.field.state, 'review');
+    assert.equal(h.$('chunkify-poster-picker'), null);
+});

@@ -110,6 +110,17 @@ button:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
 .root[data-state="error"] .message, .root[data-state="unavailable"] .message {
     color: var(--chunkify-video-field-error-color, #dc2626);
 }
+.poster-tools > chunkify-poster-picker { top:8px; right:46px; z-index:2; max-width:calc(100% - 54px); }
+@media (pointer:coarse) {
+    .poster-tools > chunkify-poster-picker { right:58px; max-width:calc(100% - 66px); }
+}
+.root[data-editing-poster] :is(.tile,.embed,.media) { display:none !important; }
+.root[data-editing-poster] .stage, .root[data-editing-poster] .stage .preview { display:block !important; }
+.root[data-editing-poster] .overlay {
+    inset:8px auto auto 8px; width:auto; height:auto; max-width:calc(100% - 120px); box-sizing:border-box;
+    flex-direction:row; gap:6px; padding:6px 8px; border-radius:10px; font-size:12px; pointer-events:none;
+}
+.root[data-editing-poster] .spinner { width:12px; height:12px; border-width:2px; }
 .actions { display: flex; gap: 8px; }
 .live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .actions button {
