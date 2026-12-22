@@ -798,6 +798,7 @@ export class ChunkifyVideoField extends ElementBase {
         }
         // The video stays seekable while the poster saves, so keep the frame the user chose.
         let selected: number | undefined;
+        let saved: number | undefined;
         picker.addEventListener('poster-select', event => {
             const time = (event as CustomEvent).detail?.time_seconds;
             if (typeof time === 'number' && Number.isFinite(time)) selected = time;
@@ -806,20 +807,23 @@ export class ChunkifyVideoField extends ElementBase {
             // The field announces the save itself, whatever the picker's event options.
             event.stopPropagation();
             if (!picker.isConnected || this.assetId !== detail.data?.asset_id) return;
-            const url: string | undefined = (event as CustomEvent).detail?.poster_url;
-            // Let the picker show its checkmark before switching back to the embed.
+            const { poster_url: url, replacements_remaining: remaining } = ((event as CustomEvent).detail ?? {}) as { poster_url?: string; replacements_remaining?: number };
             const preview = this.$<HTMLVideoElement>('.preview');
-            const frame = selected ?? preview.currentTime;
-            this.showFrame(frame);
-            clearTimeout(this.posterTimer);
-            this.posterTimer = setTimeout(() => this.clearPoster(frame), 1000);
+            saved = selected ?? preview.currentTime;
+            // While the user can save another frame, leave the video where they are looking.
+            if (!remaining) {
+                // Let the picker show its checkmark before switching back to the embed.
+                this.showFrame(saved);
+                clearTimeout(this.posterTimer);
+                this.posterTimer = setTimeout(() => this.clearPoster(saved), 1000);
+            }
             if (url) preview.poster = url;
             // Page listeners run from here and may reset the field or replace its video.
             if (url && this.fileInfo) this.setFile({ ...this.fileInfo, posterUrl: url });
             if (picker.isConnected) this.dispatchEvent(new CustomEvent('poster-ready', { detail: { poster_url: url } }));
         });
         tools.replaceChildren(picker);
-        this.posterTimer = setTimeout(() => this.clearPoster(), expires - Date.now());
+        this.posterTimer = setTimeout(() => this.clearPoster(saved), expires - Date.now());
         this.sync();
     }
 

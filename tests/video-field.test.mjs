@@ -523,6 +523,32 @@ test('the field announces a saved poster once, whatever the picker event options
     assert.deepEqual(saved, ['https://cdn.test/one.jpg', 'https://cdn.test/two.jpg']);
 });
 
+test('the camera stays after a save, and the last saved frame is kept once selection ends', async t => {
+    const h = setup(t, { attrs: { player: 'off' } });
+    await flush();
+    const { preview, picker } = await editPoster(h, 5000);
+    const saved = [];
+    h.field.addEventListener('poster-ready', event => saved.push({ ...event.detail }));
+    const save = (time, name, remaining) => {
+        preview.currentTime = time;
+        picker.dispatchEvent(new h.window.CustomEvent('poster-select', { detail: { time_seconds: time } }));
+        // The user looks for another frame while the poster saves.
+        preview.currentTime = time + 5;
+        picker.dispatchEvent(new h.window.CustomEvent('poster-ready', { detail: { poster_url: `https://cdn.test/${name}.jpg`, replacements_remaining: remaining } }));
+        assert.equal(preview.currentTime, time + 5, 'the video stays where the user is looking');
+        assert.equal(h.field.file.posterUrl, `https://cdn.test/${name}.jpg`);
+    };
+    save(10, 'one', 9);
+    await h.tick(1000);
+    assert.ok(h.$('chunkify-poster-picker') === picker, 'the camera stays');
+    assert.equal(preview.controls, true);
+    save(20, 'two', 8);
+    await h.tick(4000);
+    assert.equal(h.$('chunkify-poster-picker'), null);
+    assert.equal(preview.currentTime, 20);
+    assert.deepEqual(saved, [{ poster_url: 'https://cdn.test/one.jpg' }, { poster_url: 'https://cdn.test/two.jpg' }]);
+});
+
 test('focus moves to the field when poster selection ends', async t => {
     const h = setup(t);
     await flush();

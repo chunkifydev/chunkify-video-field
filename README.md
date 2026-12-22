@@ -58,9 +58,9 @@ Use the same field as before with your upload link URL. The camera appears autom
 ></chunkify-video-field>
 ```
 
-Once the upload finishes, your users can scrub through the preview and click the camera to save the current frame. The camera turns into a spinner, then a white checkmark, then disappears. Choosing a poster is optional and leaves the form value unchanged.
+Once the upload finishes, your users can scrub through the preview and click the camera to save the current frame. The camera turns into a spinner, then a white checkmark, then comes back so they can change their mind. The last saved frame is the poster. Choosing a poster is optional and leaves the form value unchanged.
 
-Your users can save one poster during processing or after the video is ready, for up to an hour on the same page. The camera is unavailable after a reload, for videos held for review, or when the browser can't play the local file.
+Your users can save a poster during processing or after the video is ready, up to ten times within an hour of the upload, on the same page. Failed attempts don't count. After that, the field goes back to its usual step. The camera is unavailable after a reload, for videos held for review, or when the browser can't play the local file.
 
 ### Custom button and feedback
 
